@@ -11,20 +11,37 @@ from sniffer.events import DetectionEvent
 from sniffer.rules import ResponsePolicy
 
 
+def _decode_event(row):
+    if not isinstance(row, dict):
+        raise ValueError("Expected a JSON object")
+    record_type = row.get("record_type")
+    if record_type in ("firewall", "reconcile"):
+        return None
+    if record_type not in (None, "detection"):
+        raise ValueError(f"Unknown audit record type {record_type!r}")
+    # Older logs may contain a bare event or an envelope without record_type.
+    event = row["event"] if record_type == "detection" else row.get("event", row)
+    if not isinstance(event, dict):
+        raise ValueError("Expected a detection event object")
+    metadata = {name: event[name] for name in ("source", "event_id", "model_scope", "model_sha256")}
+    for name in ("observed_at", "capture_time", "capture_start", "capture_available_at"):
+        if event.get(name) is not None:
+            metadata[name] = datetime.fromisoformat(event[name])
+    return DetectionEvent(src_ip=event["src_ip"], dst_ip=event["dst_ip"], features=event["features"],
+                          label=event["label"], confidence=event["confidence"],
+                          probabilities=event["probabilities"], **metadata)
+
+
 def load_events(path):
     events = []
     with Path(path).open() as stream:
-        for line in stream:
-            row = json.loads(line)
-            if row.get("record_type") == "firewall":
-                continue
-            row = row.get("event", row)
-            metadata = {name: row[name] for name in ("source", "event_id", "model_scope", "model_sha256")}
-            for name in ("observed_at", "capture_time", "capture_start", "capture_available_at"):
-                if row.get(name) is not None:
-                    metadata[name] = datetime.fromisoformat(row[name])
-            events.append(DetectionEvent(src_ip=row["src_ip"], dst_ip=row["dst_ip"], features=row["features"],
-                label=row["label"], confidence=row["confidence"], probabilities=row["probabilities"], **metadata))
+        for number, line in enumerate(stream, start=1):
+            try:
+                event = _decode_event(json.loads(line))
+            except (KeyError, ValueError, TypeError) as exc:
+                raise ValueError(f"{path} line {number}: {exc}") from exc
+            if event is not None:
+                events.append(event)
     return events
 
 

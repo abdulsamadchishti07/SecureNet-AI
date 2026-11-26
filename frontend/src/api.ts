@@ -30,7 +30,7 @@ export async function request<T>(
 ): Promise<T> {
   const controller = new AbortController();
   const cancel = () => controller.abort();
-  const signal = session?.controller.signal;
+  const signal = options.signal ?? session?.controller.signal;
   if (signal?.aborted) throw new ApiError("Session ended", 0);
   signal?.addEventListener("abort", cancel, { once: true });
   const timeout = setTimeout(cancel, 15000);

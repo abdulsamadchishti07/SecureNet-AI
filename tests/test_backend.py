@@ -2,7 +2,7 @@
 
 from concurrent.futures import ThreadPoolExecutor, wait
 from datetime import datetime, timedelta, timezone
-from threading import Event, Lock
+from threading import Barrier, Event, Lock
 from types import SimpleNamespace
 from uuid import uuid4
 
@@ -12,13 +12,13 @@ import jwt
 import pytest
 from sqlalchemy import Column, MetaData, Table, create_engine, inspect, select
 
-from backend.auth import create_access_token, create_refresh_token, hash_password, verify_password
+from backend.auth import create_access_token, create_refresh_token, decode_token, hash_password, verify_password
 from backend.config import Settings
 from backend.database import Base, init_db, sessions_for
 from backend.firewall import FirewallController
 from backend.main import create_app
 from backend.manage import bootstrap_admin, migrate
-from backend.models import Alert, BlockedIP, ResponseCommand, User
+from backend.models import Alert, BlockedIP, RefreshSession, ResponseCommand, User
 from backend.schemas import AlertIngest
 from backend.service import AlertService
 
@@ -354,11 +354,72 @@ def test_access_and_sliding_refresh_token_rotation_and_expiry(backend_runtime, a
     assert client.get("/api/auth/me", headers={"Authorization": "Bearer " + rotated_body["access_token"]}).status_code == 200
     assert client.post("/api/auth/refresh", json={"refresh_token": refresh_one}).status_code == 401
 
-    expired_refresh = create_refresh_token({"sub": "1"}, timedelta(days=-15, seconds=-1), config)
+    claims = decode_token(refresh_two, config, token_type="refresh")
+    expired_refresh = create_refresh_token({"sub": claims["sub"], "sid": claims["sid"]},
+                                           timedelta(seconds=-1), config)
     assert client.post("/api/auth/refresh", json={"refresh_token": expired_refresh}).status_code == 401
 
     assert client.post("/api/auth/logout", json={"refresh_token": refresh_two}).status_code == 200
     assert client.post("/api/auth/refresh", json={"refresh_token": refresh_two}).status_code == 401
+
+
+def test_refresh_rotation_and_logout_persist_across_api_instances(backend_runtime, admin_headers):
+    runtime = backend_runtime
+    login = runtime.client.post("/api/auth/login", data={"username": "review_admin", "password": PASSWORD})
+    assert login.status_code == 200
+    original = {"refresh_token": login.json()["refresh_token"]}
+    with TestClient(create_app(runtime.config, engine=runtime.engine)) as second:
+        rotated = second.post("/api/auth/refresh", json=original)
+        assert rotated.status_code == 200
+        assert runtime.client.post("/api/auth/refresh", json=original).status_code == 401
+        assert second.post("/api/auth/logout", json=original).status_code == 200
+    with TestClient(create_app(runtime.config, engine=runtime.engine)) as restarted:
+        for body in (original, {"refresh_token": rotated.json()["refresh_token"]}):
+            assert restarted.post("/api/auth/refresh", json=body).status_code == 401
+    # Signing out a login family leaves another login for the same user valid.
+    assert runtime.client.get("/api/auth/me", headers=admin_headers).status_code == 200
+    with runtime.sessions() as db:
+        assert db.query(RefreshSession).count() == 1
+
+
+def test_refresh_rotation_commits_once_across_api_instances(backend_runtime, admin_headers, monkeypatch):
+    runtime = backend_runtime
+    login = runtime.client.post("/api/auth/login", data={"username": "review_admin", "password": PASSWORD})
+    assert login.status_code == 200
+    body = {"refresh_token": login.json()["refresh_token"]}
+    ready = Barrier(2, timeout=5)
+    from sqlalchemy.orm import Session
+
+    original_get = Session.get
+
+    def synchronize_after_user_lookup(self, entity, *args, **kwargs):
+        result = original_get(self, entity, *args, **kwargs)
+        if entity is User:
+            ready.wait()
+        return result
+
+    with monkeypatch.context() as patch:
+        patch.setattr(Session, "get", synchronize_after_user_lookup)
+        with TestClient(create_app(runtime.config, engine=runtime.engine)) as second, ThreadPoolExecutor(2) as pool:
+            replies = list(pool.map(lambda client: client.post("/api/auth/refresh", json=body),
+                                    (runtime.client, second)))
+    assert sorted(reply.status_code for reply in replies) == [200, 401]
+    winner = next(reply for reply in replies if reply.status_code == 200)
+    assert runtime.client.post("/api/auth/refresh", json={"refresh_token": winner.json()["refresh_token"]}).status_code == 200
+
+
+def test_login_reclaims_only_expired_refresh_sessions(backend_runtime, admin_headers):
+    runtime = backend_runtime
+    with runtime.sessions() as db:
+        user_id = db.query(User.id).scalar()
+        db.add(RefreshSession(session_id="a" * 32, user_id=user_id, token_id="b" * 32,
+                              expires_at=datetime.now(timezone.utc) - timedelta(seconds=1)))
+        db.commit()
+    login = runtime.client.post("/api/auth/login", data={"username": "review_admin", "password": PASSWORD})
+    assert login.status_code == 200
+    with runtime.sessions() as db:
+        assert db.get(RefreshSession, "a" * 32) is None
+        assert db.query(RefreshSession).count() == 2
 
 
 def test_login_rate_limiter_blocks_brute_force_and_resets_after_window(backend_runtime, admin_headers, manual_clock):
@@ -505,6 +566,20 @@ def test_rule_promoted_benign_ingest_contract(response_event_factory):
     ):
         with pytest.raises(ValidationError):
             AlertIngest.model_validate({"event": event.to_dict(), "decision": bad_decision, "firewall": proposal})
+
+
+@pytest.mark.parametrize("reason", ["rule:auth_burst", "rule:unknown"])
+def test_ingestion_rejects_noncanonical_rule_threat(
+        backend_runtime, sensor_headers, response_event_factory, reason):
+    event = response_event_factory(label="BENIGN")
+    response = backend_runtime.client.post("/api/alerts/ingest", headers=sensor_headers, json={
+        "event": event.to_dict(),
+        "decision": {"action": "candidate", "reason": reason, "evidence_count": 10, "threat": "DOS"},
+        "firewall": FirewallController().block_ip(event.src_ip, "DOS"),
+    })
+    assert response.status_code == 422
+    with backend_runtime.sessions() as db:
+        assert db.query(Alert).count() == db.query(BlockedIP).count() == 0
 
 
 def test_rule_promoted_alerts_surface_in_stats_analytics_and_filters(

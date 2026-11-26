@@ -22,10 +22,10 @@
       "enforced_label": "PORTSCAN",
       "detection_source": "model",
       "decision_reason": "repeated_high_score_flows",
-      "mitigation_latency_seconds": 0.688833,
+      "mitigation_latency_seconds": 0.533846,
       "predicted_labels": {
         "BENIGN": 1,
-        "PORTSCAN": 14
+        "PORTSCAN": 10
       },
       "status": "mitigated"
     },
@@ -39,10 +39,9 @@
       "enforced_label": "BRUTE_FORCE",
       "detection_source": "rule",
       "decision_reason": "rule:auth_burst",
-      "mitigation_latency_seconds": 3.931552,
+      "mitigation_latency_seconds": 3.742457,
       "predicted_labels": {
-        "BENIGN": 1,
-        "PORTSCAN": 16
+        "PORTSCAN": 17
       },
       "status": "mitigated"
     },
@@ -56,15 +55,15 @@
       "enforced_label": "DOS",
       "detection_source": "rule",
       "decision_reason": "rule:service_flood",
-      "mitigation_latency_seconds": 1.539342,
+      "mitigation_latency_seconds": 1.371176,
       "predicted_labels": {
-        "PORTSCAN": 1,
+        "PORTSCAN": 2,
         "BENIGN": 48
       },
       "status": "mitigated"
     }
   ],
-  "recorded_at": "2026-11-26T11:53:00.451700+00:00",
+  "recorded_at": "2026-11-26T14:20:48.531970+00:00",
   "source_hashes": {
     "scripts/netns_virtual_rpi_gateway.py": "1a77e92ff65325df8d74df7f91172e2a8a417bdd8c5f134fc24d927afc6b02a4",
     "scripts/netns_virtual_rpi_gateway.sh": "af66950cddc2a9ca3dd3e9ab3fe378ce37cad3efaaf675e2d3453a717d5803f0",

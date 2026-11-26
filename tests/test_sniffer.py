@@ -281,3 +281,43 @@ def test_cli_burst_rule_flags_wire_into_policy_and_validate(
     assert policy.auth_burst_flows == 5
     assert policy.flood_burst_flows == 12
     assert policy.burst_window == 4.5
+
+
+def test_live_capture_drops_new_packets_at_capacity_and_recovers(monkeypatch, caplog):
+    from threading import Event, Thread
+    from sniffer import capture
+
+    produced = Event()
+    callback = []
+
+    class BurstSniffer:
+        running = False
+
+        def __init__(self, *, prn, **kwargs):
+            callback.append(prn)
+            def burst():
+                for packet in range(6):
+                    prn(packet)
+                produced.set()
+            self.thread = Thread(target=burst, daemon=True)
+
+        def start(self):
+            self.running = True
+            self.thread.start()
+            assert produced.wait(2), "callback blocked when the consumer was idle"
+
+        def stop(self):
+            self.thread.join(2)
+            self.running = False
+
+    monkeypatch.setattr(capture, "LIVE_PACKET_CAPACITY", 3)
+    monkeypatch.setattr(capture, "AsyncSniffer", BurstSniffer)
+    packets = capture.start_capture()
+    try:
+        assert next(packets) == 0
+        callback[0](6)
+        assert [next(packets) for _ in range(3)] == [1, 2, 6]
+        assert "dropped=3" in caplog.text
+        assert "lag_seconds=" in caplog.text
+    finally:
+        packets.close()

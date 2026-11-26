@@ -76,16 +76,23 @@ export function usePlatform() {
     null,
   );
   const refreshingAuth = useRef<Promise<Session | null> | null>(null);
+  const authController = useRef(new AbortController());
   const retried401 = useRef(false);
   const active = (client: Session) =>
     sessionRef.current === client && !client.controller.signal.aborted;
   const announce = (message: string, error = false) =>
     setNotice({ message, error });
 
+  const resetAuthRequests = () => {
+    authController.current.abort();
+    authController.current = new AbortController();
+    refreshingAuth.current = null;
+  };
   const logout = (reason = "") => {
+    resetAuthRequests();
     const refreshToken = getRefresh();
     setRefresh(null);
-    if (refreshToken)
+    if (refreshToken && !reason)
       void request("/api/auth/logout", null, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -114,6 +121,7 @@ export function usePlatform() {
       logout("Your session expired. Please sign in again.");
       return Promise.resolve(null);
     }
+    const { signal } = authController.current;
     const job = (async () => {
       try {
         const result = await request<{
@@ -121,16 +129,20 @@ export function usePlatform() {
           refresh_token: string;
           expires_in: number;
         }>("/api/auth/refresh", null, {
+          signal,
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ refresh_token: refreshToken }),
         });
+        if (signal.aborted) return null;
         const existing = sessionRef.current;
         const user =
           existing?.user ??
           (await request<User>("/api/auth/me", null, {
+            signal,
             headers: { Authorization: `Bearer ${result.access_token}` },
           }));
+        if (signal.aborted) return null;
         setRefresh(result.refresh_token);
         const exp = Date.now() + result.expires_in * 1000;
         if (existing && !existing.controller.signal.aborted) {
@@ -150,10 +162,11 @@ export function usePlatform() {
         setExpiresAt(exp);
         return client;
       } catch {
-        logout("Your session expired. Please sign in again.");
+        if (!signal.aborted)
+          logout("Your session expired. Please sign in again.");
         return null;
       } finally {
-        refreshingAuth.current = null;
+        if (!signal.aborted) refreshingAuth.current = null;
       }
     })();
     refreshingAuth.current = job;
@@ -179,6 +192,8 @@ export function usePlatform() {
       );
   };
   const login = async (username: string, password: string) => {
+    resetAuthRequests();
+    const { signal } = authController.current;
     setLoginError("");
     try {
       const {
@@ -190,12 +205,15 @@ export function usePlatform() {
         refresh_token: string;
         expires_in: number;
       }>("/api/auth/login", null, {
+        signal,
         method: "POST",
         body: new URLSearchParams({ username, password }),
       });
       const user = await request<User>("/api/auth/me", null, {
+        signal,
         headers: { Authorization: `Bearer ${token}` },
       });
+      if (signal.aborted) return;
       setRefresh(refresh_token);
       retried401.current = false;
       const client: Session = {
@@ -209,6 +227,7 @@ export function usePlatform() {
       setExpiresAt(client.expiresAt);
       setData(emptyData());
     } catch (error) {
+      if (signal.aborted) return;
       setLoginError(
         error instanceof Error ? error.message : "Unable to sign in.",
       );

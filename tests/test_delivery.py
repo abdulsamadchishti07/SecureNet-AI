@@ -1,12 +1,15 @@
 """Durable retry, sensor lifecycle integration and slow-client isolation."""
 
 import asyncio
+from datetime import datetime, timedelta, timezone
 import json
 from threading import Event
+from uuid import uuid4
 
 import pytest
 
 from backend.firewall import FirewallController
+from backend.models import BlockedIP, ResponseCommand
 from backend.outbox import ApiTransport, DeliveryError, Outbox
 from backend.realtime import ConnectionManager, WebSocketTickets
 from backend.worker import ResponseDispatcher
@@ -142,6 +145,36 @@ def test_sensor_delivery_and_acknowledged_unblock_round_trip(
     records = [json.loads(line) for line in worker.log_path.read_text().splitlines()]
     assert records[-1]["record_type"] == "firewall"
     assert records[-1]["action"]["reason"] == "manual"
+
+
+def test_worker_unblock_is_delivered_behind_other_modes(
+        backend_runtime, sensor_headers, admin_headers, response_event_factory, tmp_path):
+    client = backend_runtime.client
+    transport = ClientTransport(client, sensor_headers)
+    now = datetime.now(timezone.utc)
+    sensor_id = sensor_headers["X-Sensor-ID"]
+    with backend_runtime.sessions() as db:
+        for index in range(100):
+            block_id = str(uuid4())
+            ip = f"192.0.2.{index + 1}"
+            db.add(BlockedIP(block_id=block_id, sensor_id=sensor_id, ip=ip, threat="PORTSCAN",
+                             mode="enforced", status="UNBLOCK_REQUESTED", blocked_at=now,
+                             unblock_at=now + timedelta(minutes=5)))
+            db.add(ResponseCommand(command_id=str(uuid4()), block_id=block_id, ip=ip, sensor_id=sensor_id,
+                                   requested_by=1, created_at=now - timedelta(minutes=1)))
+        db.commit()
+    event = response_event_factory()
+    with ResponseDispatcher(tmp_path / "mode-switch.jsonl", policy=ResponsePolicy(min_flows=1),
+            api_url="http://127.0.0.1:8000", transport=transport) as worker:
+        assert worker.publish(event)
+        assert transport.ingested.wait(5)
+        requested = client.post("/api/firewall/unblock/" + event.src_ip, headers=admin_headers)
+        assert requested.status_code == 202
+        assert transport.acked.wait(5)
+        assert worker.firewall.list_active_blocks() == []
+        pending = client.get("/api/sensor/commands", headers=sensor_headers).json()
+        assert len(pending) == 100 and {item["mode"] for item in pending} == {"enforced"}
+    assert worker.stats()["api_command_poll_failed"] == 0
 
 
 def test_sensor_expiry_reaches_database_in_causal_order(

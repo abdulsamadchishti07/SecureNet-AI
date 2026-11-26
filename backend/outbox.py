@@ -135,8 +135,9 @@ class Outbox:
 
 
 class ApiSender:
-    def __init__(self, outbox, transport, on_commands):
+    def __init__(self, outbox, transport, on_commands, *, mode):
         self.outbox, self.transport, self.on_commands = outbox, transport, on_commands
+        self.commands_path = "/api/sensor/commands?" + urllib.parse.urlencode({"mode": mode})
         self.stop = Event()
         self.forwarded = self.failed = self.poll_failed = 0
         self._error = None
@@ -164,7 +165,7 @@ class ApiSender:
                         self.forwarded += 1
                 if time.monotonic() >= next_poll:
                     try:
-                        commands = self.transport.request("/api/sensor/commands")
+                        commands = self.transport.request(self.commands_path)
                         self.on_commands(commands)
                     except (DeliveryError, ValueError, TypeError):
                         self.poll_failed += 1

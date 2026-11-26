@@ -16,6 +16,16 @@ def test_evaluation_reports_all_classes_and_original_labels(trained_run):
     assert set(result["original_label_results"]) == set(test._original_label)
 
 
+def test_report_metrics_match_hand_counted_errors():
+    # Three benign flows (one false alarm), two DOS flows (one missed).
+    scores = evaluate.score_predictions(np.array([0, 0, 0, 1, 1]),
+                                        np.array([0, 0, 1, 1, 0]), ["BENIGN", "DOS"])
+    assert scores["confusion_matrix"] == [[2, 1], [1, 1]]
+    assert scores["accuracy"] == pytest.approx(3 / 5)
+    assert scores["benign_false_positive_rate"] == pytest.approx(1 / 3)
+    assert scores["macro_f1"] == pytest.approx(((2 / 3) + (1 / 2)) / 2)
+
+
 def test_changed_splits_are_rejected(trained_run):
     with trained_run.config.splits_path.open("ab") as stream:
         stream.write(b"changed")

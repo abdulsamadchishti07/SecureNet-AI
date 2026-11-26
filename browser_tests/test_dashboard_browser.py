@@ -63,11 +63,45 @@ def test_reconnect_uses_new_ticket_and_logout_clears_session(page, login):
 
 def test_expired_session_returns_to_login(page, login):
     login()
-    page.route("**/api/stats", lambda route: route.fulfill(status=401,
-        json={"detail": "Invalid or expired authentication token"}))
-    page.get_by_role("button", name="Refresh", exact=True).click()
+    expect(page.locator("#connection-status")).to_have_text("Connected", timeout=10000)
+    for endpoint in ("stats", "auth/refresh"):
+        page.route(f"**/api/{endpoint}", lambda route: route.fulfill(status=401,
+            json={"detail": "Invalid or expired authentication token"}))
+    with page.expect_response(lambda response: response.url.endswith("/api/auth/refresh")) as refresh:
+        page.get_by_role("button", name="Refresh", exact=True).click()
+    assert refresh.value.status == 401
     expect(page.locator("#login-screen")).to_be_visible(timeout=10000)
     expect(page.locator("#login-error")).to_contain_text("expired")
+
+
+def test_processed_refresh_cannot_restore_signed_out_session(page, login, dashboard_server):
+    page.clock.install()
+    login()
+    expect(page.locator("#connection-status")).to_have_text("Connected", timeout=10000)
+    original = page.evaluate("localStorage.getItem('securenet_refresh_token')")
+    held = []
+
+    def hold_refresh(route):
+        held.append((route, route.fetch()))
+
+    page.route("**/api/auth/refresh", hold_refresh)
+    with page.expect_request("**/api/auth/refresh"):
+        page.clock.fast_forward(271_000)
+    # Wait for the intercepted request to reach the private API and rotate the token.
+    page.wait_for_timeout(250)
+    assert len(held) == 1
+    route, response = held[0]
+    assert response.ok
+    with page.expect_response("**/api/auth/logout") as logout:
+        page.get_by_role("button", name="Sign out", exact=True).click()
+    assert logout.value.ok
+    route.fulfill(response=response)
+    expect(page.locator("#login-screen")).to_be_visible()
+    assert page.evaluate("localStorage.getItem('securenet_refresh_token')") is None
+    for token in (original, response.json()["refresh_token"]):
+        assert dashboard_server.client.post("/api/auth/refresh", json={"refresh_token": token}).status_code == 401
+    page.reload()
+    expect(page.locator("#login-screen")).to_be_visible()
 
 
 def test_mobile_layout_and_admin_provisioning(page, login):

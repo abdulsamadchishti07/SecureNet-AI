@@ -1,6 +1,7 @@
 """Privilege-separated nftables helper, enforced lifecycle and reconciliation tests."""
 
 import json
+from contextlib import nullcontext
 from threading import Event
 from uuid import uuid4
 
@@ -9,7 +10,7 @@ import pytest
 from backend.firewall import FirewallController
 from backend.fw_client import EnforcementError, FwHelperClient, nft_block_command, nft_rollback_command, nft_unblock_command
 from backend.fw_helper import FwHelperServer
-from backend.models import ResponseCommand
+from backend.models import BlockedIP, ResponseCommand
 from backend.worker import ResponseDispatcher
 from sniffer.main import main as sniffer_main
 from sniffer.rules import ResponsePolicy
@@ -28,6 +29,86 @@ class StubNftRunner:
             self.fail_next = None
             return 1, err
         return 0, ""
+
+
+@pytest.mark.parametrize("other_socket", ["fw_helper.sock", "alternate.sock"])
+def test_helper_rejects_another_daemon_for_its_table(tmp_path, other_socket):
+    path = tmp_path / "fw_helper.sock"
+    runner = StubNftRunner()
+    with FwHelperServer(path, runner=runner):
+        client = FwHelperClient(path)
+        assert client.start()["ok"]
+        block_id = str(uuid4())
+        assert client.block("192.0.2.10", 60, block_id=block_id)["status"] == "blocked"
+        previous_calls = list(runner.calls)
+        with pytest.raises(RuntimeError, match="Another helper owns"):
+            FwHelperServer(tmp_path / other_socket, runner=runner).start()
+        assert client.heartbeat()["active_blocks"] == 1
+        assert runner.calls == previous_calls
+    with FwHelperServer(tmp_path / other_socket, runner=runner):
+        assert FwHelperClient(tmp_path / other_socket).start()["ok"]
+
+
+def test_helper_shutdown_reports_failed_rollback_and_preserves_retry(tmp_path):
+    runner = StubNftRunner()
+    deletion_attempts = []
+    fail_deletion = True
+
+    def fail_rollback(args, stdin_text=None):
+        if args == nft_rollback_command():
+            deletion_attempts.append(args)
+            if fail_deletion:
+                return 1, "simulated cleanup failure"
+        return runner(args, stdin_text=stdin_text)
+
+    path = tmp_path / "fw_helper.sock"
+    server = FwHelperServer(path, runner=fail_rollback).start()
+    try:
+        client = FwHelperClient(path)
+        assert client.start()["ok"]
+        assert client.block("192.0.2.10", 60, block_id=str(uuid4()))["status"] == "blocked"
+        with pytest.raises(RuntimeError, match="simulated cleanup failure"):
+            server.close()
+        assert len(deletion_attempts) == 3
+        with pytest.raises(RuntimeError, match="Another helper owns"):
+            FwHelperServer(tmp_path / "other.sock", runner=runner).start()
+    finally:
+        fail_deletion = False
+        server.close()
+    assert len(deletion_attempts) == 4
+    assert not path.exists()
+
+
+@pytest.mark.parametrize("mode", ["dry_run", "enforced"])
+def test_existing_block_keeps_original_threat_and_accepts_new_detection(
+        mode, tmp_path, backend_runtime, sensor_headers, admin_headers, response_event_factory):
+    path = tmp_path / "fw_helper.sock"
+    controller = FirewallController(mode=mode, protected=["10.0.0.1/32"],
+                                    helper_client=FwHelperClient(path) if mode == "enforced" else None)
+    server = FwHelperServer(path, runner=StubNftRunner()) if mode == "enforced" else nullcontext()
+    client = backend_runtime.client
+
+    def ingest(label, *, mutate_threat=False):
+        event = response_event_factory(label=label)
+        proposal = controller.block_ip(event.src_ip, label)
+        if mutate_threat:
+            proposal["block"]["threat"] = label
+        return client.post("/api/alerts/ingest", headers=sensor_headers, json={
+            "event": event.to_dict(),
+            "decision": {"action": "candidate", "reason": "repeated_high_score_flows", "evidence_count": 3},
+            "firewall": proposal,
+        })
+
+    with server:
+        controller.start()
+        assert ingest("PORTSCAN").status_code == 201
+        assert ingest("DOS").status_code == 201
+        assert ingest("DOS", mutate_threat=True).status_code == 409
+    stats = client.get("/api/stats", headers=admin_headers).json()
+    assert stats["threat_distribution"] == {"PORTSCAN": 1, "DOS": 1}
+    with backend_runtime.sessions() as db:
+        original = db.query(BlockedIP).one()
+        assert original.threat == "PORTSCAN" and original.mode == mode
 
 
 def test_helper_unix_socket_lifecycle_idempotency_and_lease_watchdog(tmp_path, manual_clock):
@@ -460,20 +541,30 @@ def test_helper_socket_permissions_ownership_and_symlink_refusal(tmp_path, monke
 
     chown_calls = []
     chmod_calls = []
+    socket_nodes = {}
     monkeypatch.setattr(os, "chown", lambda p, u, g: chown_calls.append((Path(p), u, g)))
     monkeypatch.setattr(os, "chmod", lambda p, m: chmod_calls.append((Path(p), m)))
     monkeypatch.setattr(Path, "exists", lambda self: str(self) in ("/run", "/run/securenet"))
     monkeypatch.setattr(Path, "mkdir", lambda self, parents=False, exist_ok=False: None)
     monkeypatch.setattr(Path, "is_symlink", lambda self: False)
-    monkeypatch.setattr(Path, "is_socket", lambda self: False)
     monkeypatch.setattr(
         Path,
         "stat",
         lambda self: type("St", (), {"st_uid": 0, "st_mode": stat.S_IFDIR | 0o755})(),
     )
 
+    def socket_stat(path):
+        if path not in socket_nodes:
+            raise FileNotFoundError(path)
+        return socket_nodes[path]
+
+    monkeypatch.setattr(Path, "lstat", socket_stat)
+    monkeypatch.setattr(Path, "unlink", lambda path: socket_nodes.pop(path))
+
     class DummySock:
-        def bind(self, _addr): pass
+        def bind(self, addr):
+            if isinstance(addr, str):
+                socket_nodes[Path(addr)] = os.stat_result((stat.S_IFSOCK, len(chown_calls), 1, 1, 0, 0, 0, 0, 0, 0))
         def listen(self, _backlog): pass
         def settimeout(self, _t): pass
         def accept(self): raise OSError("stopped")
@@ -787,3 +878,124 @@ def test_demo_up_rejects_invalid_args_and_cleans_up_on_sensor_failure(tmp_path):
     time.sleep(0.05)
     with _sock.socket() as probe:
         assert probe.connect_ex(("127.0.0.1", port)) != 0
+
+
+def test_demo_up_live_dry_run_auto_iface_and_non_tty_privilege_error(tmp_path):
+    import os
+    import shutil
+    import socket as _sock
+    import subprocess
+
+    def setup_stub_workspace(root, *, allow_raw_socket):
+        (root / "scripts").mkdir(parents=True)
+        (root / "backend").mkdir()
+        (root / "frontend" / "dist").mkdir(parents=True)
+        (root / "runtime").mkdir()
+        (root / ".venv" / "bin").mkdir(parents=True)
+        (root / "bin").mkdir()
+        shutil.copy("scripts/demo_up.sh", root / "scripts" / "demo_up.sh")
+        shutil.copy("scripts/demo_down.sh", root / "scripts" / "demo_down.sh")
+        (root / "backend" / ".env").write_text("# stub\n")
+        (root / "frontend" / "dist" / "index.html").write_text("<html></html>\n")
+        (root / "runtime" / "sensor.env").write_text("SENSOR_API_TOKEN=" + "s" * 32 + "\nSENSOR_ID=s1\n")
+
+        fake_ip = root / "bin" / "ip"
+        fake_ip.write_text("#!/usr/bin/env sh\necho 'default via 192.168.1.1 dev wlan0 proto dhcp src 192.168.1.17'\n")
+        fake_ip.chmod(0o755)
+
+        fake_sudo = root / "bin" / "sudo"
+        fake_sudo.write_text("#!/usr/bin/env sh\nexit 1\n")
+        fake_sudo.chmod(0o755)
+
+        fake_python = root / ".venv" / "bin" / "python"
+        fake_python.write_text(
+            "#!/usr/bin/env python3\n"
+            "import json, pathlib, signal, sys, time, urllib.request\n"
+            "if len(sys.argv) >= 2 and sys.argv[1] == '-c':\n"
+            f"    raise SystemExit(0 if {allow_raw_socket!r} else 1)\n"
+            "if len(sys.argv) == 3 and sys.argv[1].count('.') == 3 and sys.argv[2].isdigit():\n"
+            "    url = f'http://{sys.argv[1]}:{sys.argv[2]}/api/health'\n"
+            "    data = json.loads(urllib.request.urlopen(url, timeout=1).read())\n"
+            "    raise SystemExit(0 if data.get('service') == 'SecureNet AI Backend' else 1)\n"
+            "if 'sniffer.main' in sys.argv:\n"
+            "    pathlib.Path('runtime/argv.json').write_text(json.dumps(sys.argv[1:]))\n"
+            "    outbox = sys.argv[sys.argv.index('--outbox') + 1]\n"
+            "    pathlib.Path(outbox).write_text('')\n"
+            "    pathlib.Path(outbox + '.lock').write_text('')\n"
+            "    signal.signal(signal.SIGTERM, lambda *_a: sys.exit(0))\n"
+            "    while True:\n"
+            "        time.sleep(0.05)\n"
+            "if len(sys.argv) >= 3 and sys.argv[1:3] == ['-m', 'backend.outbox']:\n"
+            "    print('{\"pending\": 0, \"failed\": 0}')\n"
+            "raise SystemExit(0)\n"
+        )
+        fake_python.chmod(0o755)
+
+        fake_uvicorn = root / ".venv" / "bin" / "uvicorn"
+        fake_uvicorn.write_text(
+            "#!/usr/bin/env python3\n"
+            "import http.server, json, signal, sys\n"
+            "port = int(sys.argv[sys.argv.index('--port') + 1])\n"
+            "class H(http.server.BaseHTTPRequestHandler):\n"
+            "    def do_GET(self):\n"
+            "        self.send_response(200)\n"
+            "        self.end_headers()\n"
+            "        self.wfile.write(json.dumps({'service': 'SecureNet AI Backend'}).encode())\n"
+            "    def log_message(self, *a): pass\n"
+            "srv = http.server.ThreadingHTTPServer(('127.0.0.1', port), H)\n"
+            "signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))\n"
+            "srv.serve_forever()\n"
+        )
+        fake_uvicorn.chmod(0o755)
+
+        with _sock.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            return s.getsockname()[1]
+
+    no_cap_root = tmp_path / "no_cap"
+    port1 = setup_stub_workspace(no_cap_root, allow_raw_socket=False)
+    env1 = {**os.environ, "API_PORT": str(port1), "PATH": f"{no_cap_root / 'bin'}:{os.environ['PATH']}"}
+    res1 = subprocess.run(
+        ["sh", str(no_cap_root / "scripts" / "demo_up.sh"), "--mode", "live-dry-run"],
+        env=env1,
+        stdin=subprocess.DEVNULL,
+        capture_output=True,
+        text=True,
+        timeout=15,
+    )
+    assert res1.returncode == 1
+    assert "requires CAP_NET_RAW" in res1.stderr
+    assert "wlan0" in res1.stderr
+    assert not (no_cap_root / "runtime" / "demo_api.pid").exists()
+    assert not (no_cap_root / "runtime" / "demo_sensor.pid").exists()
+
+    cap_root = tmp_path / "with_cap"
+    port2 = setup_stub_workspace(cap_root, allow_raw_socket=True)
+    env2 = {**os.environ, "API_PORT": str(port2), "PATH": f"{cap_root / 'bin'}:{os.environ['PATH']}"}
+    res2 = subprocess.run(
+        ["sh", str(cap_root / "scripts" / "demo_up.sh"), "--mode", "live-dry-run"],
+        env=env2,
+        stdin=subprocess.DEVNULL,
+        capture_output=True,
+        text=True,
+        timeout=15,
+    )
+    try:
+        assert res2.returncode == 0, res2.stderr
+        assert "Started live-dry-run sensor on wlan0" in res2.stdout
+        recorded = json.loads((cap_root / "runtime" / "argv.json").read_text())
+        assert recorded[recorded.index("-i") + 1] == "wlan0"
+        assert recorded[recorded.index("--termination-grace") + 1] == "1.0"
+        assert f"ip and not (host 127.0.0.1 and port {port2})" == recorded[recorded.index("-f") + 1]
+        assert recorded[recorded.index("--outbox") + 1] == "runtime/live_alerts.outbox.sqlite3"
+    finally:
+        down = subprocess.run(
+            ["sh", str(cap_root / "scripts" / "demo_down.sh")],
+            env=env2,
+            capture_output=True,
+            text=True,
+            timeout=15,
+        )
+    assert down.returncode == 0, down.stderr
+    assert not (cap_root / "runtime" / "demo_sensor.pid").exists()
+    assert not (cap_root / "runtime" / "demo_api.pid").exists()

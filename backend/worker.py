@@ -58,7 +58,8 @@ class ResponseDispatcher:
                 self._write({"record_type": "reconcile", **reconcile_payload})
                 self._enqueue_api("reconcile:startup:" + str(uuid4()), "/api/sensor/reconcile", reconcile_payload)
             if self.api_url:
-                self._sender = ApiSender(self._outbox, self._transport, self._receive_commands)
+                self._sender = ApiSender(self._outbox, self._transport, self._receive_commands,
+                                         mode=self.firewall.mode)
                 self._sender.start()
             self.notifier.start()
             self._thread = Thread(target=self._run, name="securenet-response", daemon=True)
@@ -99,8 +100,10 @@ class ResponseDispatcher:
             raise ValueError("Invalid command batch")
         for command in commands:
             if (not isinstance(command, dict) or command.get("operation") != "unblock"
-                    or command.get("mode") != self.firewall.mode):
+                    or command.get("mode") not in ("enforced", "dry_run")):
                 raise ValueError("Unsupported sensor command")
+            if command["mode"] != self.firewall.mode:
+                continue
             try:
                 identity = str(UUID(command["command_id"]))
                 block_id = str(UUID(command["block_id"]))
@@ -240,6 +243,7 @@ class ResponseDispatcher:
                 "enforced_blocks": self.enforced_blocks, "enforced_unblocks": self.enforced_unblocks,
                 "api_forwarded": self._sender.forwarded if self._sender else 0,
                 "api_failed": self._sender.failed if self._sender else 0,
+                "api_command_poll_failed": self._sender.poll_failed if self._sender else 0,
                 "api_pending": delivery["pending"], "api_dead_letters": delivery["failed"],
                 "notifications": self.notifier.stats(),
                 "active_simulated_blocks": active_count if self.firewall.mode == "dry_run" else 0,

@@ -17,7 +17,7 @@ from starlette.requests import HTTPConnection
 
 from backend.config import settings
 from backend.database import get_db
-from backend.models import User
+from backend.models import RefreshSession, User
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/auth/login", auto_error=False)
 
@@ -69,7 +69,7 @@ def create_refresh_token(data, expires_delta=None, configuration=None):
 
 def decode_token(token, configuration=None, token_type="access"):
     config = configuration or settings
-    required = ["exp", "iat", "sub", "type", "jti"] if token_type == "refresh" else ["exp", "iat", "sub", "type"]
+    required = ["exp", "iat", "sub", "type", "jti", "sid"] if token_type == "refresh" else ["exp", "iat", "sub", "type"]
     try:
         claims = jwt.decode(token, config.SECRET_KEY, algorithms=["HS256"],
                             issuer="securenet-ai", audience="securenet-dashboard",
@@ -80,6 +80,34 @@ def decode_token(token, configuration=None, token_type="access"):
     except (jwt.PyJWTError, ValueError, AttributeError) as exc:
         raise HTTPException(401, "Invalid or expired authentication token",
                             headers={"WWW-Authenticate": "Bearer"}) from exc
+
+
+def issue_session_tokens(db, user_id, config, previous=None):
+    """Publish the replacement only if this transaction consumed the current token."""
+    session_id = previous["sid"] if previous else secrets.token_hex(16)
+    refresh = create_refresh_token({"sub": str(user_id), "sid": session_id}, configuration=config)
+    claims = decode_token(refresh, config, token_type="refresh")
+    expires_at = datetime.fromtimestamp(claims["exp"], timezone.utc)
+    access = create_access_token({"sub": str(user_id)}, configuration=config)
+    now = datetime.now(timezone.utc)
+    if previous is None:
+        db.query(RefreshSession).filter(RefreshSession.expires_at <= now).delete(synchronize_session=False)
+        db.add(RefreshSession(session_id=session_id, user_id=user_id,
+                              token_id=claims["jti"], expires_at=expires_at))
+    else:
+        consumed = db.query(RefreshSession).filter_by(
+            session_id=session_id, user_id=user_id, token_id=previous["jti"],
+        ).filter(RefreshSession.expires_at > now).update(
+            {RefreshSession.token_id: claims["jti"], RefreshSession.expires_at: expires_at},
+            synchronize_session=False)
+        if consumed != 1:
+            db.rollback()
+            raise HTTPException(401, "Refresh token has already been used or revoked",
+                                headers={"WWW-Authenticate": "Bearer"})
+    db.commit()
+    return {"access_token": access, "refresh_token": refresh, "token_type": "bearer",
+            "expires_in": config.ACCESS_TOKEN_EXPIRE_MINUTES * 60,
+            "refresh_expires_in": config.REFRESH_TOKEN_EXPIRE_DAYS * 86400}
 
 
 def resolve_user(token, db, config):

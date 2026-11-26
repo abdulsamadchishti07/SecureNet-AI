@@ -146,3 +146,19 @@ def test_capture_clock_does_not_advance_runtime_firewall_ttl(response_event_fact
     assert firewall.expire() == []
     manual_clock.advance(6)
     assert len(firewall.expire()) == 1
+
+
+def test_load_dispatcher_log_with_lifecycle_and_legacy_records(response_event_factory, tmp_path):
+    events = [timed(response_event_factory, index) for index in (1, 2, 3)]
+    rows = [{"record_type": "reconcile", "reason": "startup_rollback"},
+            {"record_type": "detection", "event": events[0].to_dict()},
+            {"record_type": "firewall", "action": {"reason": "manual"}},
+            {"event": events[1].to_dict()}, events[2].to_dict(),
+            {"record_type": "reconcile", "reason": "shutdown_rollback"}]
+    path = tmp_path / "response.jsonl"
+    path.write_text("".join(json.dumps(row) + "\n" for row in rows))
+    assert load_events(path) == events
+    with path.open("a") as stream:
+        stream.write('{"record_type":"detection","event":{}}\n')
+    with pytest.raises(ValueError, match=r"line 7.*source"):
+        load_events(path)

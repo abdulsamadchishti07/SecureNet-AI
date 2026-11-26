@@ -130,10 +130,12 @@ def run_lan_attack(vector, source, work_dir):
 class VirtualRpiGateway(Lab):
     """3-namespace inline virtual Raspberry Pi: client -> gateway -> victim."""
 
-    def __init__(self, work):
+    def __init__(self, work, *, namespace_lifetime=240, block_seconds=120):
         super().__init__(work)
         self.victim_ns = None
         self.victim_srv = None
+        self.namespace_lifetime = namespace_lifetime
+        self.block_seconds = block_seconds
 
     def client_cmd(self, args):
         return ["nsenter", f"--net=/proc/{self.peer.pid}/ns/net", sys.executable,
@@ -156,7 +158,7 @@ class VirtualRpiGateway(Lab):
             "--protect", f"{GW_LAN_IP}/32",
             "--protect", f"{GW_WAN_IP}/32",
             "--protect", f"{VICTIM_IP}/32",
-            "--block-seconds", "120",
+            "--block-seconds", str(self.block_seconds),
             "--alert-log", str(self.work / "alerts.jsonl"),
             "--outbox", str(self.work / "outbox.sqlite3"),
             "--api-url", self.api_base,
@@ -167,8 +169,8 @@ class VirtualRpiGateway(Lab):
         command(["sysctl", "-w", "net.ipv4.ip_forward=1"])
         gw_ns = os.readlink("/proc/self/ns/net")
 
-        self.peer = self.launch(["unshare", "--net", "sleep", "240"], "client-ns")
-        self.victim_ns = self.launch(["unshare", "--net", "sleep", "240"], "victim-ns")
+        self.peer = self.launch(["unshare", "--net", "sleep", str(self.namespace_lifetime)], "client-ns")
+        self.victim_ns = self.launch(["unshare", "--net", "sleep", str(self.namespace_lifetime)], "victim-ns")
         wait_until(lambda: os.readlink(f"/proc/{self.peer.pid}/ns/net") != gw_ns)
         wait_until(lambda: os.readlink(f"/proc/{self.victim_ns.pid}/ns/net") != gw_ns)
 
@@ -239,7 +241,7 @@ class VirtualRpiGateway(Lab):
         except OSError:
             return False
 
-    def run_vector(self, vector, ip, seconds):
+    def run_vector(self, vector, ip, seconds, *, before_unblock=None):
         if not self.reachable(ip) or not self.ping(ip):
             raise RuntimeError(f"{vector}: baseline routed connectivity through virtual RPi failed")
         before = len(self.records(ip))
@@ -276,7 +278,10 @@ class VirtualRpiGateway(Lab):
             raise RuntimeError(f"Gateway forward drop verification failed for {vector}")
         block_id = record["firewall"]["block"]["block_id"]
         wait_until(lambda: any(b["block_id"] == block_id for b in self.api("/api/firewall/blocked")))
-        self.api(f"/api/firewall/unblock/{ip}?block_id={block_id}", payload={})
+        if before_unblock is not None:
+            before_unblock(record)
+        if not self.reachable(ip):
+            self.api(f"/api/firewall/unblock/{ip}?block_id={block_id}", payload={})
         wait_until(lambda: any(b["block_id"] == block_id for b in self.api("/api/firewall/blocked?status=UNBLOCKED")))
         if not self.reachable(ip) or not self.ping(ip):
             raise RuntimeError(f"Manual unblock did not restore forwarded path for {vector}")

@@ -1,7 +1,6 @@
 """Same-origin SOC dashboard, authenticated REST and isolated sensor delivery."""
 
 import asyncio
-from collections import OrderedDict
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from ipaddress import IPv4Address
@@ -19,13 +18,13 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 
-from backend.auth import (LoginRateLimiter, create_access_token, create_refresh_token, decode_token,
+from backend.auth import (LoginRateLimiter, decode_token, issue_session_tokens,
                           get_current_user, get_settings, hash_password, oauth2_scheme, require_admin,
                           require_sensor, resolve_user, verify_password)
 from backend.config import settings
 from backend.database import create_database_engine, get_db, init_db, sessions_for
 from backend.firewall import PROTECTED_CIDRS
-from backend.models import BlockedIP, User
+from backend.models import BlockedIP, RefreshSession, User
 from backend.realtime import ConnectionManager, WebSocketTickets
 from backend.schemas import (AlertIngest, CommandAck, FirewallActionIn, ReconcileIn, RefreshRequest,
                              RULE_REASON_THREAT, UserOut, UserRegister)
@@ -40,10 +39,9 @@ def alert_view(row):
     timing = payload.get("event", {})
     result.update({name: timing[name] for name in ("capture_time", "capture_start", "capture_available_at")
                    if timing.get(name) is not None})
-    rule_promoted = row.decision_action == "candidate" and (row.decision_reason or "").startswith("rule:")
-    decision_threat = payload.get("decision", {}).get("threat") or RULE_REASON_THREAT.get(row.decision_reason)
-    result["detection_source"] = "rule" if rule_promoted else "model"
-    result["decision_threat"] = decision_threat if rule_promoted else None
+    decision_threat = RULE_REASON_THREAT.get(row.decision_reason) if row.decision_action == "candidate" else None
+    result["detection_source"] = "rule" if decision_threat else "model"
+    result["decision_threat"] = decision_threat
     return result
 
 
@@ -67,7 +65,6 @@ def create_app(configuration=None, engine=None, frontend_dir=None):
     application.state.settings = config
     application.state.ws_manager = ConnectionManager()
     application.state.ws_tickets = WebSocketTickets()
-    application.state.revoked_refresh_tokens = OrderedDict()
     application.state.login_limiter = LoginRateLimiter()
     application.add_middleware(CORSMiddleware, allow_origins=list(config.CORS_ORIGINS),
         allow_credentials=False, allow_methods=["GET", "POST"],
@@ -124,18 +121,6 @@ def create_app(configuration=None, engine=None, frontend_dir=None):
             raise HTTPException(409, "Username or email already registered") from exc
         return user
 
-    def issue_tokens(user_id, current_config):
-        return {"access_token": create_access_token({"sub": str(user_id)}, configuration=current_config),
-                "refresh_token": create_refresh_token({"sub": str(user_id)}, configuration=current_config),
-                "token_type": "bearer", "expires_in": current_config.ACCESS_TOKEN_EXPIRE_MINUTES * 60,
-                "refresh_expires_in": current_config.REFRESH_TOKEN_EXPIRE_DAYS * 86400}
-
-    def revoke_jti(jti):
-        revoked = application.state.revoked_refresh_tokens
-        revoked[jti] = True
-        while len(revoked) > 10000:
-            revoked.popitem(last=False)
-
     @application.post("/api/auth/login")
     def login(request: Request, form: OAuth2PasswordRequestForm = Depends(), db: Session = Depends(get_db),
               config=Depends(get_settings)):
@@ -155,28 +140,26 @@ def create_app(configuration=None, engine=None, frontend_dir=None):
                 success = False
                 raise HTTPException(401, "Incorrect username or password", headers={"WWW-Authenticate": "Bearer"})
             success = True
-            return issue_tokens(user.id, config)
+            return issue_session_tokens(db, user.id, config)
         finally:
             limiter.complete(reservation, success=success)
 
     @application.post("/api/auth/refresh")
     def refresh_token(body: RefreshRequest, db: Session = Depends(get_db), config=Depends(get_settings)):
         claims = decode_token(body.refresh_token, config, token_type="refresh")
-        if claims["jti"] in application.state.revoked_refresh_tokens:
-            raise HTTPException(401, "Refresh token has already been used or revoked",
-                                headers={"WWW-Authenticate": "Bearer"})
         user = db.get(User, int(claims["sub"]))
         if user is None or not user.is_active:
             raise HTTPException(401, "User not found or deactivated", headers={"WWW-Authenticate": "Bearer"})
-        revoke_jti(claims["jti"])
-        return issue_tokens(user.id, config)
+        return issue_session_tokens(db, user.id, config, previous=claims)
 
     @application.post("/api/auth/logout")
-    def logout(body: RefreshRequest | None = None, config=Depends(get_settings)):
+    def logout(body: RefreshRequest | None = None, db: Session = Depends(get_db), config=Depends(get_settings)):
         if body and body.refresh_token:
             try:
                 claims = decode_token(body.refresh_token, config, token_type="refresh")
-                revoke_jti(claims["jti"])
+                db.query(RefreshSession).filter_by(session_id=claims["sid"], user_id=int(claims["sub"])).delete(
+                    synchronize_session=False)
+                db.commit()
             except HTTPException:
                 pass
         return {"status": "logged_out"}
@@ -255,13 +238,12 @@ def create_app(configuration=None, engine=None, frontend_dir=None):
         return AlertService.reconcile_sensor_blocks(db, payload, sensor_id)
 
     @application.get("/api/sensor/commands")
-    def commands(db: Session = Depends(get_db), sensor_id=Depends(require_sensor)):
-        pending = AlertService.pending_commands(db, sensor_id)
-        modes = dict(db.query(BlockedIP.block_id, BlockedIP.mode).filter(
-            BlockedIP.block_id.in_([row.block_id for row in pending])).all()) if pending else {}
+    def commands(mode: Literal["dry_run", "enforced"] | None = None,
+                 db: Session = Depends(get_db), sensor_id=Depends(require_sensor)):
+        pending = AlertService.pending_commands(db, sensor_id, mode=mode)
         return [{"command_id": row.command_id, "block_id": row.block_id, "ip": row.ip,
-                 "operation": "unblock", "mode": modes.get(row.block_id, "dry_run")}
-                for row in pending]
+                 "operation": "unblock", "mode": block_mode}
+                for row, block_mode in pending]
 
     @application.post("/api/sensor/commands/{command_id}/ack")
     def acknowledge(command_id: UUID, body: CommandAck, db: Session = Depends(get_db), sensor_id=Depends(require_sensor)):

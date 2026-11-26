@@ -40,6 +40,16 @@ class User(Base):
     created_at = Column(UTCDateTime(), default=lambda: datetime.now(timezone.utc), nullable=False)
 
 
+class RefreshSession(Base):
+    """One active refresh token per dashboard login, shared by API instances."""
+    __tablename__ = "refresh_sessions"
+
+    session_id = Column(String(32), primary_key=True)
+    user_id = Column(Integer, nullable=False)
+    token_id = Column(String(32), nullable=False)
+    expires_at = Column(UTCDateTime(), nullable=False, index=True)
+
+
 class Alert(Base):
     """Detection events and threat incidents produced by the ML engine."""
     __tablename__ = "alerts"

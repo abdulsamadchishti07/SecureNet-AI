@@ -25,7 +25,8 @@ UNRESOLVED_BLOCK_STATUSES = ("ACTIVE", "EXPIRY_PENDING", "UNBLOCK_REQUESTED")
 
 
 def _is_rule_promoted_expr():
-    return (Alert.decision_action == "candidate") & Alert.decision_reason.like("rule:%")
+    return (Alert.decision_action == "candidate") & func.coalesce(
+        Alert.decision_reason.in_(tuple(RULE_REASON_THREAT)), False)
 
 
 def _effective_label_expr():
@@ -74,8 +75,18 @@ class AlertService:
             features=event.features, model_scope=event.model_scope, model_run=event.model_run,
             model_sha256=event.model_sha256, sensor_id=sensor_id, payload_sha256=digest,
             payload=body, decision_action=envelope.decision.action, decision_reason=envelope.decision.reason)
-        db.add(alert)
         proposal = envelope.firewall
+        if proposal and proposal.status in ("already_simulated", "already_blocked"):
+            block = proposal.block
+            recorded = db.query(BlockedIP).filter_by(block_id=str(block.block_id)).first()
+            if recorded and (
+                recorded.sensor_id, recorded.ip, recorded.mode, recorded.threat,
+                recorded.blocked_at, recorded.unblock_at,
+            ) != (
+                sensor_id, str(block.ip), block.mode, block.threat, block.blocked_at, block.unblock_at,
+            ):
+                raise ConflictError("Existing block metadata conflicts with the recorded block")
+        db.add(alert)
         if proposal and proposal.status in ("would_block", "blocked"):
             block = proposal.block
             db.add(BlockedIP(block_id=str(block.block_id), sensor_id=sensor_id,
@@ -201,8 +212,14 @@ class AlertService:
         return command
 
     @staticmethod
-    def pending_commands(db, sensor_id, limit=100):
-        return db.query(ResponseCommand).filter_by(sensor_id=sensor_id, status="PENDING").order_by(
+    def pending_commands(db, sensor_id, limit=100, *, mode=None):
+        block_mode = func.coalesce(BlockedIP.mode, "dry_run")
+        query = db.query(ResponseCommand, block_mode).outerjoin(
+            BlockedIP, BlockedIP.block_id == ResponseCommand.block_id).filter(
+            ResponseCommand.sensor_id == sensor_id, ResponseCommand.status == "PENDING")
+        if mode is not None:
+            query = query.filter(block_mode == mode)
+        return query.order_by(
             ResponseCommand.created_at, ResponseCommand.command_id).limit(limit).all()
 
     @staticmethod

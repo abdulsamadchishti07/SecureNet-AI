@@ -1,6 +1,7 @@
 """Privileged host-local nftables helper daemon (pure Python stdlib; run with python3 -I)."""
 
 import argparse
+import errno
 from collections import OrderedDict
 from ipaddress import IPv4Address, IPv4Network
 import json
@@ -19,6 +20,10 @@ import time
 from uuid import UUID, uuid4
 
 DEFAULT_PROTECTED = ("0.0.0.0/8", "127.0.0.0/8", "169.254.0.0/16", "224.0.0.0/4", "240.0.0.0/4")
+# Linux abstract Unix socket addresses belong to the network namespace. Bind
+# without listening to elect one owner for the fixed "ip securenet" table,
+# independent of the client socket path (and of filesystem mount namespaces).
+_TABLE_GUARD = b"\0securenet-ai.nft.ip.securenet"
 _SHARED_DIRS = frozenset({
     ".", "/", "/bin", "/boot", "/dev", "/dev/shm", "/etc", "/home", "/lib", "/lib64",
     "/media", "/mnt", "/opt", "/proc", "/root", "/run", "/run/lock", "/sbin", "/srv",
@@ -84,6 +89,7 @@ class FwHelperServer:
         self._table_active = False
         self._stop = Event()
         self._sock = self._thread = None
+        self._guard = self._socket_stat = None
 
     def _default_runner(self, args, stdin_text=None):
         try:
@@ -310,7 +316,7 @@ class FwHelperServer:
                 conn.sendall(b'{"ok":false,"error":"unauthorized_peer_uid"}\n')
                 return
             chunks, total = [], 0
-            while True:
+            while not self._stop.is_set():
                 try:
                     data = conn.recv(4096)
                 except OSError:
@@ -325,7 +331,7 @@ class FwHelperServer:
                 if b"\n" in data:
                     break
             raw = b"".join(chunks).split(b"\n", 1)[0]
-            if not raw:
+            if not raw or self._stop.is_set():
                 return
             try:
                 req = json.loads(raw.decode("utf-8"))
@@ -357,9 +363,7 @@ class FwHelperServer:
                     gid = None
         return uid, gid
 
-    def start(self):
-        if self._sock is not None:
-            raise RuntimeError("Helper server already started")
+    def _bind_listener(self):
         parent = self.socket_path.parent
         norm_parent = os.path.normpath(str(parent))
         created_parent = not parent.exists()
@@ -373,23 +377,56 @@ class FwHelperServer:
                 if os.geteuid() == 0 and gid is not None:
                     os.chown(parent, 0, gid)
                 os.chmod(parent, self.dir_mode)
-        if self.socket_path.is_symlink():
-            raise FileExistsError(f"Refusing to bind over symlink: {self.socket_path}")
-        if self.socket_path.is_socket():
-            self.socket_path.unlink()
-        elif self.socket_path.exists():
-            raise FileExistsError(f"Refusing to overwrite non-socket file: {self.socket_path}")
-        sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-        sock.bind(str(self.socket_path))
+        try:
+            existing = self.socket_path.lstat()
+        except FileNotFoundError:
+            existing = None
+        if existing is not None:
+            if stat.S_ISLNK(existing.st_mode):
+                raise FileExistsError(f"Refusing to bind over symlink: {self.socket_path}")
+            if not stat.S_ISSOCK(existing.st_mode):
+                raise FileExistsError(f"Refusing to overwrite non-socket file: {self.socket_path}")
+            # Older helpers and unrelated listeners do not participate in our guard.
+            with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as probe:
+                probe.settimeout(0.5)
+                try:
+                    probe.connect(str(self.socket_path))
+                except ConnectionRefusedError:
+                    if not os.path.samestat(existing, self.socket_path.lstat()):
+                        raise RuntimeError("Helper socket changed during startup")
+                    self.socket_path.unlink()
+                else:
+                    raise FileExistsError(f"Socket already has a listener: {self.socket_path}")
+        self._sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        self._sock.bind(str(self.socket_path))
+        self._socket_stat = self.socket_path.lstat()
         if uid is not None or gid is not None:
             os.chown(self.socket_path, -1 if uid is None else uid, -1 if gid is None else gid)
         os.chmod(self.socket_path, self.socket_mode)
-        sock.listen(16)
-        sock.settimeout(0.2)
-        self._sock = sock
-        self._stop.clear()
-        self._thread = Thread(target=self._loop, name="securenet-fw-helper", daemon=True)
-        self._thread.start()
+        self._sock.listen(16)
+        self._sock.settimeout(0.2)
+
+    def start(self):
+        if self._guard is not None:
+            raise RuntimeError("Helper server already started")
+        guard = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
+        try:
+            guard.bind(_TABLE_GUARD)
+        except OSError as exc:
+            guard.close()
+            if exc.errno == errno.EADDRINUSE:
+                raise RuntimeError("Another helper owns the ip securenet table in this network namespace") from exc
+            raise
+        self._guard = guard
+        try:
+            self._bind_listener()
+            self._stop.clear()
+            thread = Thread(target=self._loop, name="securenet-fw-helper", daemon=True)
+            thread.start()
+            self._thread = thread
+        except BaseException:
+            self.close()
+            raise
         return self
 
     def _loop(self):
@@ -409,24 +446,37 @@ class FwHelperServer:
     def close(self):
         self._stop.set()
         if self._sock is not None:
-            try:
-                self._sock.close()
-            except OSError:
-                pass
-            self._sock = None
+            self._sock.close()
         if self._thread is not None:
-            self._thread.join(timeout=3.0)
+            self._thread.join(timeout=15)
+            if self._thread.is_alive():
+                raise RuntimeError("Firewall helper thread is still running during shutdown")
             self._thread = None
+        self._sock = None
         with self._lock:
-            try:
-                self._rollback_locked("helper_shutdown")
-            except (RuntimeError, subprocess.SubprocessError, OSError):
-                pass
-        if self.socket_path.is_socket():
-            try:
-                self.socket_path.unlink()
-            except OSError:
-                pass
+            for attempt in range(3):
+                try:
+                    self._rollback_locked("helper_shutdown")
+                    break
+                except RuntimeError as exc:
+                    if attempt == 2:
+                        # Preserve ownership and state for a caller retry. On CLI
+                        # exit the kernel releases the guard for the next helper.
+                        raise
+                    print(f"Retrying firewall helper shutdown rollback: {exc}", file=sys.stderr, flush=True)
+                    time.sleep(0.1)
+        try:
+            if self._socket_stat is not None:
+                try:
+                    if os.path.samestat(self._socket_stat, self.socket_path.lstat()):
+                        self.socket_path.unlink()
+                except FileNotFoundError:
+                    pass
+                self._socket_stat = None
+        finally:
+            if self._guard is not None:
+                self._guard.close()
+                self._guard = None
 
     def __enter__(self):
         return self.start()
