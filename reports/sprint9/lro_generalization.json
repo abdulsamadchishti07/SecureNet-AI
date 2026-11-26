@@ -1,0 +1,1862 @@
+{
+  "schema_version": 1,
+  "experiment": "non_lro_dos_generalization",
+  "scope": "exploratory comparison on frozen unified splits; unified_v1 serving bundle untouched",
+  "split_sha256": "1ef6d42ae08f9d4f5f939ed94c27f162fe2c9d74d42b5bb8271bee9ac8f2d9be",
+  "seed": 42,
+  "workers": 2,
+  "classes": [
+    "BENIGN",
+    "BOTNET",
+    "BRUTE_FORCE",
+    "DDOS",
+    "DOS",
+    "PORTSCAN",
+    "WEB_ATTACK"
+  ],
+  "training_sample": {
+    "rows": 50000,
+    "class_counts": {
+      "BENIGN": 16617,
+      "BOTNET": 50,
+      "BRUTE_FORCE": 462,
+      "DDOS": 6325,
+      "DOS": 11407,
+      "PORTSCAN": 15132,
+      "WEB_ATTACK": 7
+    },
+    "row_ids_sha256": "881948b3bb20409a8e7865d371855d1b0b12a34ba23607068de48cee3c822383",
+    "groups": 40839
+  },
+  "eval_pcap": "runtime/sprint9-pcaps/real_tools_trial1.pcap",
+  "eval_pcap_flows": 113,
+  "regimes": {
+    "baseline_20": {
+      "feature_names": [
+        "Src Port",
+        "Dst Port",
+        "Protocol",
+        "Flow Duration",
+        "Total Fwd Packet",
+        "Total Bwd packets",
+        "Flow Bytes/s",
+        "Flow Packets/s",
+        "Flow IAT Mean",
+        "Fwd Packets/s",
+        "Bwd Packets/s",
+        "Packet Length Min",
+        "Packet Length Max",
+        "Packet Length Mean",
+        "FIN Flag Count",
+        "SYN Flag Count",
+        "RST Flag Count",
+        "PSH Flag Count",
+        "ACK Flag Count",
+        "Average Packet Size"
+      ],
+      "models": {
+        "random_forest": {
+          "validation": {
+            "accuracy": 0.998071060868479,
+            "macro_f1": 0.9973692968196133,
+            "benign_false_positive_rate": 0.0016463094175230642,
+            "classification_report": {
+              "BENIGN": {
+                "precision": 0.9996005883397154,
+                "recall": 0.9983536905824769,
+                "f1-score": 0.9989767503746108,
+                "support": 315858.0
+              },
+              "BOTNET": {
+                "precision": 1.0,
+                "recall": 1.0,
+                "f1-score": 1.0,
+                "support": 148.0
+              },
+              "BRUTE_FORCE": {
+                "precision": 0.9971139971139971,
+                "recall": 0.996395097332372,
+                "f1-score": 0.996754417598269,
+                "support": 1387.0
+              },
+              "DDOS": {
+                "precision": 0.9967865985355318,
+                "recall": 0.9943770035209417,
+                "f1-score": 0.9955803430495633,
+                "support": 19029.0
+              },
+              "DOS": {
+                "precision": 0.9921822972464314,
+                "recall": 0.9984848043357907,
+                "f1-score": 0.9953235738352504,
+                "support": 34319.0
+              },
+              "PORTSCAN": {
+                "precision": 0.9925254070593378,
+                "recall": 0.9973864534832645,
+                "f1-score": 0.9949499928795995,
+                "support": 45532.0
+              },
+              "WEB_ATTACK": {
+                "precision": 1.0,
+                "recall": 1.0,
+                "f1-score": 1.0,
+                "support": 18.0
+              },
+              "accuracy": 0.998071060868479,
+              "macro avg": {
+                "precision": 0.9968869840421448,
+                "recall": 0.9978567213221209,
+                "f1-score": 0.9973692968196133,
+                "support": 416291.0
+              },
+              "weighted avg": {
+                "precision": 0.9980784187569791,
+                "recall": 0.998071060868479,
+                "f1-score": 0.9980729056145067,
+                "support": 416291.0
+              }
+            },
+            "confusion_matrix": [
+              [
+                315338,
+                0,
+                4,
+                17,
+                157,
+                342,
+                0
+              ],
+              [
+                0,
+                148,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              [
+                5,
+                0,
+                1382,
+                0,
+                0,
+                0,
+                0
+              ],
+              [
+                4,
+                0,
+                0,
+                18922,
+                103,
+                0,
+                0
+              ],
+              [
+                13,
+                0,
+                0,
+                39,
+                34267,
+                0,
+                0
+              ],
+              [
+                104,
+                0,
+                0,
+                5,
+                10,
+                45413,
+                0
+              ],
+              [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                18
+              ]
+            ],
+            "key_class_recall": {
+              "BENIGN": 0.9983536905824769,
+              "PORTSCAN": 0.9973864534832645,
+              "BRUTE_FORCE": 0.996395097332372,
+              "DOS": 0.9984848043357907
+            }
+          },
+          "test": {
+            "accuracy": 0.9981022844651565,
+            "macro_f1": 0.9869881074941343,
+            "benign_false_positive_rate": 0.0016431434378739813,
+            "classification_report": {
+              "BENIGN": {
+                "precision": 0.999610095669209,
+                "recall": 0.998356856562126,
+                "f1-score": 0.9989830830640563,
+                "support": 315858.0
+              },
+              "BOTNET": {
+                "precision": 1.0,
+                "recall": 1.0,
+                "f1-score": 1.0,
+                "support": 147.0
+              },
+              "BRUTE_FORCE": {
+                "precision": 0.9992753623188406,
+                "recall": 0.9942321557317952,
+                "f1-score": 0.9967473798337549,
+                "support": 1387.0
+              },
+              "DDOS": {
+                "precision": 0.9972596964586846,
+                "recall": 0.994482106258868,
+                "f1-score": 0.9958689646099197,
+                "support": 19029.0
+              },
+              "DOS": {
+                "precision": 0.9925565499464187,
+                "recall": 0.9986013170930707,
+                "f1-score": 0.9955697581523713,
+                "support": 34318.0
+              },
+              "PORTSCAN": {
+                "precision": 0.9922666899685425,
+                "recall": 0.9975841166652025,
+                "f1-score": 0.994918298506155,
+                "support": 45532.0
+              },
+              "WEB_ATTACK": {
+                "precision": 0.8636363636363636,
+                "recall": 1.0,
+                "f1-score": 0.926829268292683,
+                "support": 19.0
+              },
+              "accuracy": 0.9981022844651565,
+              "macro avg": {
+                "precision": 0.9778006797140085,
+                "recall": 0.9976080789015803,
+                "f1-score": 0.9869881074941343,
+                "support": 416290.0
+              },
+              "weighted avg": {
+                "precision": 0.9981108049411506,
+                "recall": 0.9981022844651565,
+                "f1-score": 0.9981043755021528,
+                "support": 416290.0
+              }
+            },
+            "confusion_matrix": [
+              [
+                315339,
+                0,
+                1,
+                13,
+                148,
+                354,
+                3
+              ],
+              [
+                0,
+                147,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              [
+                8,
+                0,
+                1379,
+                0,
+                0,
+                0,
+                0
+              ],
+              [
+                6,
+                0,
+                0,
+                18924,
+                99,
+                0,
+                0
+              ],
+              [
+                15,
+                0,
+                0,
+                33,
+                34270,
+                0,
+                0
+              ],
+              [
+                94,
+                0,
+                0,
+                6,
+                10,
+                45422,
+                0
+              ],
+              [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                19
+              ]
+            ],
+            "key_class_recall": {
+              "BENIGN": 0.998356856562126,
+              "PORTSCAN": 0.9975841166652025,
+              "BRUTE_FORCE": 0.9942321557317952,
+              "DOS": 0.9986013170930707
+            }
+          },
+          "eval_pcap_by_src_ip": {
+            "10.210.0.10": {
+              "BENIGN": 10
+            },
+            "10.210.0.11": {
+              "BENIGN": 9
+            },
+            "10.210.0.12": {
+              "BENIGN": 9
+            },
+            "10.210.0.2": {
+              "BOTNET": 1,
+              "PORTSCAN": 13,
+              "BENIGN": 2
+            },
+            "10.210.0.3": {
+              "BENIGN": 15,
+              "PORTSCAN": 4
+            },
+            "10.210.0.4": {
+              "BENIGN": 50
+            }
+          }
+        },
+        "xgboost": {
+          "validation": {
+            "accuracy": 0.999140024646221,
+            "macro_f1": 0.9797056779885239,
+            "benign_false_positive_rate": 0.0008389846070069462,
+            "classification_report": {
+              "BENIGN": {
+                "precision": 0.9998447608366441,
+                "recall": 0.9991610153929931,
+                "f1-score": 0.9995027711797309,
+                "support": 315858.0
+              },
+              "BOTNET": {
+                "precision": 0.891566265060241,
+                "recall": 1.0,
+                "f1-score": 0.9426751592356688,
+                "support": 148.0
+              },
+              "BRUTE_FORCE": {
+                "precision": 0.9978386167146974,
+                "recall": 0.9985580389329488,
+                "f1-score": 0.9981981981981982,
+                "support": 1387.0
+              },
+              "DDOS": {
+                "precision": 0.998580814717477,
+                "recall": 0.998370907562142,
+                "f1-score": 0.9984758501077416,
+                "support": 19029.0
+              },
+              "DOS": {
+                "precision": 0.9962828517496733,
+                "recall": 0.9996503394621056,
+                "f1-score": 0.9979637548360822,
+                "support": 34319.0
+              },
+              "PORTSCAN": {
+                "precision": 0.9971499978076906,
+                "recall": 0.9989457963629974,
+                "f1-score": 0.9980470892853225,
+                "support": 45532.0
+              },
+              "WEB_ATTACK": {
+                "precision": 0.8571428571428571,
+                "recall": 1.0,
+                "f1-score": 0.9230769230769231,
+                "support": 18.0
+              },
+              "accuracy": 0.999140024646221,
+              "macro avg": {
+                "precision": 0.962629452004183,
+                "recall": 0.999240871101884,
+                "f1-score": 0.9797056779885239,
+                "support": 416291.0
+              },
+              "weighted avg": {
+                "precision": 0.9991472508918453,
+                "recall": 0.999140024646221,
+                "f1-score": 0.999141883037658,
+                "support": 416291.0
+              }
+            },
+            "confusion_matrix": [
+              [
+                315593,
+                18,
+                3,
+                16,
+                95,
+                130,
+                3
+              ],
+              [
+                0,
+                148,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              [
+                2,
+                0,
+                1385,
+                0,
+                0,
+                0,
+                0
+              ],
+              [
+                2,
+                0,
+                0,
+                18998,
+                29,
+                0,
+                0
+              ],
+              [
+                3,
+                0,
+                0,
+                9,
+                34307,
+                0,
+                0
+              ],
+              [
+                42,
+                0,
+                0,
+                2,
+                4,
+                45484,
+                0
+              ],
+              [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                18
+              ]
+            ],
+            "key_class_recall": {
+              "BENIGN": 0.9991610153929931,
+              "PORTSCAN": 0.9989457963629974,
+              "BRUTE_FORCE": 0.9985580389329488,
+              "DOS": 0.9996503394621056
+            }
+          },
+          "test": {
+            "accuracy": 0.9992337072713733,
+            "macro_f1": 0.9918773580339174,
+            "benign_false_positive_rate": 0.0007630010954289586,
+            "classification_report": {
+              "BENIGN": {
+                "precision": 0.9998827830472606,
+                "recall": 0.9992369989045711,
+                "f1-score": 0.9995597866707204,
+                "support": 315858.0
+              },
+              "BOTNET": {
+                "precision": 0.9074074074074074,
+                "recall": 1.0,
+                "f1-score": 0.9514563106796117,
+                "support": 147.0
+              },
+              "BRUTE_FORCE": {
+                "precision": 0.9985538684020245,
+                "recall": 0.9956741167988464,
+                "f1-score": 0.9971119133574007,
+                "support": 1387.0
+              },
+              "DDOS": {
+                "precision": 0.9986336644069578,
+                "recall": 0.9986336644069578,
+                "f1-score": 0.9986336644069578,
+                "support": 19029.0
+              },
+              "DOS": {
+                "precision": 0.9963982804693854,
+                "recall": 0.9995920508188123,
+                "f1-score": 0.9979926104791551,
+                "support": 34318.0
+              },
+              "PORTSCAN": {
+                "precision": 0.9974788994848186,
+                "recall": 0.9992971975753316,
+                "f1-score": 0.9983872206435758,
+                "support": 45532.0
+              },
+              "WEB_ATTACK": {
+                "precision": 1.0,
+                "recall": 1.0,
+                "f1-score": 1.0,
+                "support": 19.0
+              },
+              "accuracy": 0.9992337072713733,
+              "macro avg": {
+                "precision": 0.9854792718882649,
+                "recall": 0.998919146929217,
+                "f1-score": 0.9918773580339174,
+                "support": 416290.0
+              },
+              "weighted avg": {
+                "precision": 0.9992384266559255,
+                "recall": 0.9992337072713733,
+                "f1-score": 0.9992348861046482,
+                "support": 416290.0
+              }
+            },
+            "confusion_matrix": [
+              [
+                315617,
+                15,
+                2,
+                16,
+                93,
+                115,
+                0
+              ],
+              [
+                0,
+                147,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              [
+                6,
+                0,
+                1381,
+                0,
+                0,
+                0,
+                0
+              ],
+              [
+                0,
+                0,
+                0,
+                19003,
+                26,
+                0,
+                0
+              ],
+              [
+                4,
+                0,
+                0,
+                10,
+                34304,
+                0,
+                0
+              ],
+              [
+                27,
+                0,
+                0,
+                0,
+                5,
+                45500,
+                0
+              ],
+              [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                19
+              ]
+            ],
+            "key_class_recall": {
+              "BENIGN": 0.9992369989045711,
+              "PORTSCAN": 0.9992971975753316,
+              "BRUTE_FORCE": 0.9956741167988464,
+              "DOS": 0.9995920508188123
+            }
+          },
+          "eval_pcap_by_src_ip": {
+            "10.210.0.10": {
+              "BENIGN": 10
+            },
+            "10.210.0.11": {
+              "BENIGN": 9
+            },
+            "10.210.0.12": {
+              "BENIGN": 9
+            },
+            "10.210.0.2": {
+              "PORTSCAN": 15,
+              "BENIGN": 1
+            },
+            "10.210.0.3": {
+              "PORTSCAN": 2,
+              "BRUTE_FORCE": 12,
+              "BENIGN": 5
+            },
+            "10.210.0.4": {
+              "PORTSCAN": 1,
+              "BENIGN": 49
+            }
+          }
+        }
+      }
+    },
+    "mtu_clipped_20": {
+      "feature_names": [
+        "Src Port",
+        "Dst Port",
+        "Protocol",
+        "Flow Duration",
+        "Total Fwd Packet",
+        "Total Bwd packets",
+        "Flow Bytes/s",
+        "Flow Packets/s",
+        "Flow IAT Mean",
+        "Fwd Packets/s",
+        "Bwd Packets/s",
+        "Packet Length Min",
+        "Packet Length Max",
+        "Packet Length Mean",
+        "FIN Flag Count",
+        "SYN Flag Count",
+        "RST Flag Count",
+        "PSH Flag Count",
+        "ACK Flag Count",
+        "Average Packet Size"
+      ],
+      "models": {
+        "random_forest": {
+          "validation": {
+            "accuracy": 0.9980398327131742,
+            "macro_f1": 0.993476041697898,
+            "benign_false_positive_rate": 0.001700131071557472,
+            "classification_report": {
+              "BENIGN": {
+                "precision": 0.9996100734203218,
+                "recall": 0.9982998689284426,
+                "f1-score": 0.9989545415664769,
+                "support": 315858.0
+              },
+              "BOTNET": {
+                "precision": 1.0,
+                "recall": 1.0,
+                "f1-score": 1.0,
+                "support": 148.0
+              },
+              "BRUTE_FORCE": {
+                "precision": 0.9971139971139971,
+                "recall": 0.996395097332372,
+                "f1-score": 0.996754417598269,
+                "support": 1387.0
+              },
+              "DDOS": {
+                "precision": 0.996210925165772,
+                "recall": 0.994797414472647,
+                "f1-score": 0.9955036680602666,
+                "support": 19029.0
+              },
+              "DOS": {
+                "precision": 0.9920088018993573,
+                "recall": 0.9983391124450013,
+                "f1-score": 0.9951638903815153,
+                "support": 34319.0
+              },
+              "PORTSCAN": {
+                "precision": 0.9925689557197185,
+                "recall": 0.9974084160590354,
+                "f1-score": 0.9949828013057862,
+                "support": 45532.0
+              },
+              "WEB_ATTACK": {
+                "precision": 0.9473684210526315,
+                "recall": 1.0,
+                "f1-score": 0.972972972972973,
+                "support": 18.0
+              },
+              "accuracy": 0.9980398327131742,
+              "macro avg": {
+                "precision": 0.9892687391959712,
+                "recall": 0.9978914156053568,
+                "f1-score": 0.993476041697898,
+                "support": 416291.0
+              },
+              "weighted avg": {
+                "precision": 0.9980474854733007,
+                "recall": 0.9980398327131742,
+                "f1-score": 0.9980418054759858,
+                "support": 416291.0
+              }
+            },
+            "confusion_matrix": [
+              [
+                315321,
+                0,
+                4,
+                18,
+                174,
+                340,
+                1
+              ],
+              [
+                0,
+                148,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              [
+                5,
+                0,
+                1382,
+                0,
+                0,
+                0,
+                0
+              ],
+              [
+                4,
+                0,
+                0,
+                18930,
+                95,
+                0,
+                0
+              ],
+              [
+                11,
+                0,
+                0,
+                46,
+                34262,
+                0,
+                0
+              ],
+              [
+                103,
+                0,
+                0,
+                8,
+                7,
+                45414,
+                0
+              ],
+              [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                18
+              ]
+            ],
+            "key_class_recall": {
+              "BENIGN": 0.9982998689284426,
+              "PORTSCAN": 0.9974084160590354,
+              "BRUTE_FORCE": 0.996395097332372,
+              "DOS": 0.9983391124450013
+            }
+          },
+          "test": {
+            "accuracy": 0.9980446323476423,
+            "macro_f1": 0.9963785752235462,
+            "benign_false_positive_rate": 0.001700131071557472,
+            "classification_report": {
+              "BENIGN": {
+                "precision": 0.999613242329042,
+                "recall": 0.9982998689284426,
+                "f1-score": 0.9989561239408776,
+                "support": 315858.0
+              },
+              "BOTNET": {
+                "precision": 0.9931972789115646,
+                "recall": 0.9931972789115646,
+                "f1-score": 0.9931972789115646,
+                "support": 147.0
+              },
+              "BRUTE_FORCE": {
+                "precision": 0.9992753623188406,
+                "recall": 0.9942321557317952,
+                "f1-score": 0.9967473798337549,
+                "support": 1387.0
+              },
+              "DDOS": {
+                "precision": 0.9966294501790605,
+                "recall": 0.994482106258868,
+                "f1-score": 0.995554620301444,
+                "support": 19029.0
+              },
+              "DOS": {
+                "precision": 0.9921526611455377,
+                "recall": 0.9983973425024768,
+                "f1-score": 0.9952652065299483,
+                "support": 34318.0
+              },
+              "PORTSCAN": {
+                "precision": 0.9922453526726228,
+                "recall": 0.9976280418167442,
+                "f1-score": 0.9949294170472341,
+                "support": 45532.0
+              },
+              "WEB_ATTACK": {
+                "precision": 1.0,
+                "recall": 1.0,
+                "f1-score": 1.0,
+                "support": 19.0
+              },
+              "accuracy": 0.9980446323476423,
+              "macro avg": {
+                "precision": 0.9961590496509526,
+                "recall": 0.9966052563071274,
+                "f1-score": 0.9963785752235462,
+                "support": 416290.0
+              },
+              "weighted avg": {
+                "precision": 0.9980525754969914,
+                "recall": 0.9980446323476423,
+                "f1-score": 0.9980465984192576,
+                "support": 416290.0
+              }
+            },
+            "confusion_matrix": [
+              [
+                315321,
+                1,
+                1,
+                18,
+                162,
+                355,
+                0
+              ],
+              [
+                1,
+                146,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              [
+                8,
+                0,
+                1379,
+                0,
+                0,
+                0,
+                0
+              ],
+              [
+                6,
+                0,
+                0,
+                18924,
+                99,
+                0,
+                0
+              ],
+              [
+                15,
+                0,
+                0,
+                40,
+                34263,
+                0,
+                0
+              ],
+              [
+                92,
+                0,
+                0,
+                6,
+                10,
+                45424,
+                0
+              ],
+              [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                19
+              ]
+            ],
+            "key_class_recall": {
+              "BENIGN": 0.9982998689284426,
+              "PORTSCAN": 0.9976280418167442,
+              "BRUTE_FORCE": 0.9942321557317952,
+              "DOS": 0.9983973425024768
+            }
+          },
+          "eval_pcap_by_src_ip": {
+            "10.210.0.10": {
+              "BENIGN": 10
+            },
+            "10.210.0.11": {
+              "BENIGN": 9
+            },
+            "10.210.0.12": {
+              "BENIGN": 9
+            },
+            "10.210.0.2": {
+              "BENIGN": 3,
+              "PORTSCAN": 13
+            },
+            "10.210.0.3": {
+              "BENIGN": 15,
+              "PORTSCAN": 4
+            },
+            "10.210.0.4": {
+              "BENIGN": 50
+            }
+          }
+        },
+        "xgboost": {
+          "validation": {
+            "accuracy": 0.999132818148843,
+            "macro_f1": 0.9827692832402077,
+            "benign_false_positive_rate": 0.0008548145052523602,
+            "classification_report": {
+              "BENIGN": {
+                "precision": 0.9998637649660521,
+                "recall": 0.9991451854947476,
+                "f1-score": 0.9995043460772872,
+                "support": 315858.0
+              },
+              "BOTNET": {
+                "precision": 0.8862275449101796,
+                "recall": 1.0,
+                "f1-score": 0.9396825396825397,
+                "support": 148.0
+              },
+              "BRUTE_FORCE": {
+                "precision": 0.9985580389329488,
+                "recall": 0.9985580389329488,
+                "f1-score": 0.9985580389329488,
+                "support": 1387.0
+              },
+              "DDOS": {
+                "precision": 0.9984755296220365,
+                "recall": 0.9981607020862894,
+                "f1-score": 0.9983180910333228,
+                "support": 19029.0
+              },
+              "DOS": {
+                "precision": 0.9960224138431611,
+                "recall": 0.9996212010839477,
+                "f1-score": 0.9978185625781681,
+                "support": 34319.0
+              },
+              "PORTSCAN": {
+                "precision": 0.9971722928540114,
+                "recall": 0.9990995343933936,
+                "f1-score": 0.9981349833245567,
+                "support": 45532.0
+              },
+              "WEB_ATTACK": {
+                "precision": 0.9,
+                "recall": 1.0,
+                "f1-score": 0.9473684210526315,
+                "support": 18.0
+              },
+              "accuracy": 0.999132818148843,
+              "macro avg": {
+                "precision": 0.9680456550183415,
+                "recall": 0.9992263802844753,
+                "f1-score": 0.9827692832402077,
+                "support": 416291.0
+              },
+              "weighted avg": {
+                "precision": 0.9991401775762246,
+                "recall": 0.999132818148843,
+                "f1-score": 0.9991346958134062,
+                "support": 416291.0
+              }
+            },
+            "confusion_matrix": [
+              [
+                315588,
+                19,
+                2,
+                18,
+                100,
+                129,
+                2
+              ],
+              [
+                0,
+                148,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              [
+                2,
+                0,
+                1385,
+                0,
+                0,
+                0,
+                0
+              ],
+              [
+                2,
+                0,
+                0,
+                18994,
+                33,
+                0,
+                0
+              ],
+              [
+                3,
+                0,
+                0,
+                10,
+                34306,
+                0,
+                0
+              ],
+              [
+                36,
+                0,
+                0,
+                1,
+                4,
+                45491,
+                0
+              ],
+              [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                18
+              ]
+            ],
+            "key_class_recall": {
+              "BENIGN": 0.9991451854947476,
+              "PORTSCAN": 0.9990995343933936,
+              "BRUTE_FORCE": 0.9985580389329488,
+              "DOS": 0.9996212010839477
+            }
+          },
+          "test": {
+            "accuracy": 0.9991664464676067,
+            "macro_f1": 0.9913222067570893,
+            "benign_false_positive_rate": 0.0007978268715688696,
+            "classification_report": {
+              "BENIGN": {
+                "precision": 0.9998827789623087,
+                "recall": 0.9992021731284312,
+                "f1-score": 0.9995423601862863,
+                "support": 315858.0
+              },
+              "BOTNET": {
+                "precision": 0.901840490797546,
+                "recall": 1.0,
+                "f1-score": 0.9483870967741935,
+                "support": 147.0
+              },
+              "BRUTE_FORCE": {
+                "precision": 0.9985538684020245,
+                "recall": 0.9956741167988464,
+                "f1-score": 0.9971119133574007,
+                "support": 1387.0
+              },
+              "DDOS": {
+                "precision": 0.9987376393856512,
+                "recall": 0.9978453938725104,
+                "f1-score": 0.9982913172629532,
+                "support": 19029.0
+              },
+              "DOS": {
+                "precision": 0.9955016397248745,
+                "recall": 0.9995337723643569,
+                "f1-score": 0.9975136314067612,
+                "support": 34318.0
+              },
+              "PORTSCAN": {
+                "precision": 0.9975226360905882,
+                "recall": 0.9992971975753316,
+                "f1-score": 0.9984091283120303,
+                "support": 45532.0
+              },
+              "WEB_ATTACK": {
+                "precision": 1.0,
+                "recall": 1.0,
+                "f1-score": 1.0,
+                "support": 19.0
+              },
+              "accuracy": 0.9991664464676067,
+              "macro avg": {
+                "precision": 0.9845770076232848,
+                "recall": 0.9987932362484966,
+                "f1-score": 0.9913222067570893,
+                "support": 416290.0
+              },
+              "weighted avg": {
+                "precision": 0.9991720772622984,
+                "recall": 0.9991664464676067,
+                "f1-score": 0.9991678412642385,
+                "support": 416290.0
+              }
+            },
+            "confusion_matrix": [
+              [
+                315606,
+                16,
+                2,
+                12,
+                109,
+                113,
+                0
+              ],
+              [
+                0,
+                147,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              [
+                6,
+                0,
+                1381,
+                0,
+                0,
+                0,
+                0
+              ],
+              [
+                0,
+                0,
+                0,
+                18988,
+                41,
+                0,
+                0
+              ],
+              [
+                5,
+                0,
+                0,
+                11,
+                34302,
+                0,
+                0
+              ],
+              [
+                26,
+                0,
+                0,
+                1,
+                5,
+                45500,
+                0
+              ],
+              [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                19
+              ]
+            ],
+            "key_class_recall": {
+              "BENIGN": 0.9992021731284312,
+              "PORTSCAN": 0.9992971975753316,
+              "BRUTE_FORCE": 0.9956741167988464,
+              "DOS": 0.9995337723643569
+            }
+          },
+          "eval_pcap_by_src_ip": {
+            "10.210.0.10": {
+              "BENIGN": 10
+            },
+            "10.210.0.11": {
+              "BENIGN": 9
+            },
+            "10.210.0.12": {
+              "BENIGN": 9
+            },
+            "10.210.0.2": {
+              "PORTSCAN": 15,
+              "BENIGN": 1
+            },
+            "10.210.0.3": {
+              "PORTSCAN": 2,
+              "BRUTE_FORCE": 12,
+              "BENIGN": 5
+            },
+            "10.210.0.4": {
+              "PORTSCAN": 1,
+              "BENIGN": 49
+            }
+          }
+        }
+      }
+    },
+    "no_packet_size_stats_17": {
+      "feature_names": [
+        "Src Port",
+        "Dst Port",
+        "Protocol",
+        "Flow Duration",
+        "Total Fwd Packet",
+        "Total Bwd packets",
+        "Flow Bytes/s",
+        "Flow Packets/s",
+        "Flow IAT Mean",
+        "Fwd Packets/s",
+        "Bwd Packets/s",
+        "Packet Length Min",
+        "FIN Flag Count",
+        "SYN Flag Count",
+        "RST Flag Count",
+        "PSH Flag Count",
+        "ACK Flag Count"
+      ],
+      "models": {
+        "random_forest": {
+          "validation": {
+            "accuracy": 0.9983857445873199,
+            "macro_f1": 0.9931642733955403,
+            "benign_false_positive_rate": 0.0012473959817386293,
+            "classification_report": {
+              "BENIGN": {
+                "precision": 0.9996229201192713,
+                "recall": 0.9987526040182614,
+                "f1-score": 0.999187572552305,
+                "support": 315858.0
+              },
+              "BOTNET": {
+                "precision": 0.9932885906040269,
+                "recall": 1.0,
+                "f1-score": 0.9966329966329966,
+                "support": 148.0
+              },
+              "BRUTE_FORCE": {
+                "precision": 0.9971139971139971,
+                "recall": 0.996395097332372,
+                "f1-score": 0.996754417598269,
+                "support": 1387.0
+              },
+              "DDOS": {
+                "precision": 0.994376412466495,
+                "recall": 0.9942719007830154,
+                "f1-score": 0.9943241538784948,
+                "support": 19029.0
+              },
+              "DOS": {
+                "precision": 0.9927273780894156,
+                "recall": 0.9983391124450013,
+                "f1-score": 0.9955253370525337,
+                "support": 34319.0
+              },
+              "PORTSCAN": {
+                "precision": 0.9958565352742579,
+                "recall": 0.9976500043925152,
+                "f1-score": 0.9967524630812103,
+                "support": 45532.0
+              },
+              "WEB_ATTACK": {
+                "precision": 0.9473684210526315,
+                "recall": 1.0,
+                "f1-score": 0.972972972972973,
+                "support": 18.0
+              },
+              "accuracy": 0.9983857445873199,
+              "macro avg": {
+                "precision": 0.988622036388585,
+                "recall": 0.9979155312815949,
+                "f1-score": 0.9931642733955403,
+                "support": 416291.0
+              },
+              "weighted avg": {
+                "precision": 0.9983898094496431,
+                "recall": 0.9983857445873199,
+                "f1-score": 0.998386857705123,
+                "support": 416291.0
+              }
+            },
+            "confusion_matrix": [
+              [
+                315464,
+                1,
+                4,
+                63,
+                136,
+                189,
+                1
+              ],
+              [
+                0,
+                148,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              [
+                5,
+                0,
+                1382,
+                0,
+                0,
+                0,
+                0
+              ],
+              [
+                4,
+                0,
+                0,
+                18920,
+                105,
+                0,
+                0
+              ],
+              [
+                18,
+                0,
+                0,
+                39,
+                34262,
+                0,
+                0
+              ],
+              [
+                92,
+                0,
+                0,
+                5,
+                10,
+                45425,
+                0
+              ],
+              [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                18
+              ]
+            ],
+            "key_class_recall": {
+              "BENIGN": 0.9987526040182614,
+              "PORTSCAN": 0.9976500043925152,
+              "BRUTE_FORCE": 0.996395097332372,
+              "DOS": 0.9983391124450013
+            }
+          },
+          "test": {
+            "accuracy": 0.9982416104158159,
+            "macro_f1": 0.9964341459351406,
+            "benign_false_positive_rate": 0.0014183588827891014,
+            "classification_report": {
+              "BENIGN": {
+                "precision": 0.9996133514191905,
+                "recall": 0.9985816411172109,
+                "f1-score": 0.9990972299212848,
+                "support": 315858.0
+              },
+              "BOTNET": {
+                "precision": 0.9865771812080537,
+                "recall": 1.0,
+                "f1-score": 0.9932432432432432,
+                "support": 147.0
+              },
+              "BRUTE_FORCE": {
+                "precision": 0.9992753623188406,
+                "recall": 0.9942321557317952,
+                "f1-score": 0.9967473798337549,
+                "support": 1387.0
+              },
+              "DDOS": {
+                "precision": 0.9946380697050938,
+                "recall": 0.9943244521519785,
+                "f1-score": 0.9944812362030905,
+                "support": 19029.0
+              },
+              "DOS": {
+                "precision": 0.992467043314501,
+                "recall": 0.9981642286846553,
+                "f1-score": 0.995307483329217,
+                "support": 34318.0
+              },
+              "PORTSCAN": {
+                "precision": 0.9946356629882641,
+                "recall": 0.9976939295440569,
+                "f1-score": 0.9961624490153941,
+                "support": 45532.0
+              },
+              "WEB_ATTACK": {
+                "precision": 1.0,
+                "recall": 1.0,
+                "f1-score": 1.0,
+                "support": 19.0
+              },
+              "accuracy": 0.9982416104158159,
+              "macro avg": {
+                "precision": 0.9953152387077063,
+                "recall": 0.9975709153185282,
+                "f1-score": 0.9964341459351406,
+                "support": 416290.0
+              },
+              "weighted avg": {
+                "precision": 0.9982466515020861,
+                "recall": 0.9982416104158159,
+                "f1-score": 0.9982429616522929,
+                "support": 416290.0
+              }
+            },
+            "confusion_matrix": [
+              [
+                315410,
+                2,
+                1,
+                52,
+                148,
+                245,
+                0
+              ],
+              [
+                0,
+                147,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              [
+                8,
+                0,
+                1379,
+                0,
+                0,
+                0,
+                0
+              ],
+              [
+                6,
+                0,
+                0,
+                18921,
+                102,
+                0,
+                0
+              ],
+              [
+                19,
+                0,
+                0,
+                44,
+                34255,
+                0,
+                0
+              ],
+              [
+                89,
+                0,
+                0,
+                6,
+                10,
+                45427,
+                0
+              ],
+              [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                19
+              ]
+            ],
+            "key_class_recall": {
+              "BENIGN": 0.9985816411172109,
+              "PORTSCAN": 0.9976939295440569,
+              "BRUTE_FORCE": 0.9942321557317952,
+              "DOS": 0.9981642286846553
+            }
+          },
+          "eval_pcap_by_src_ip": {
+            "10.210.0.10": {
+              "BENIGN": 10
+            },
+            "10.210.0.11": {
+              "BENIGN": 9
+            },
+            "10.210.0.12": {
+              "BENIGN": 9
+            },
+            "10.210.0.2": {
+              "BOTNET": 1,
+              "PORTSCAN": 14,
+              "BENIGN": 1
+            },
+            "10.210.0.3": {
+              "PORTSCAN": 2,
+              "BENIGN": 17
+            },
+            "10.210.0.4": {
+              "PORTSCAN": 1,
+              "BENIGN": 49
+            }
+          }
+        },
+        "xgboost": {
+          "validation": {
+            "accuracy": 0.9988613734142703,
+            "macro_f1": 0.9838788074780134,
+            "benign_false_positive_rate": 0.00107959906033724,
+            "classification_report": {
+              "BENIGN": {
+                "precision": 0.9998383866551742,
+                "recall": 0.9989204009396627,
+                "f1-score": 0.9993791829921479,
+                "support": 315858.0
+              },
+              "BOTNET": {
+                "precision": 0.9079754601226994,
+                "recall": 1.0,
+                "f1-score": 0.9517684887459807,
+                "support": 148.0
+              },
+              "BRUTE_FORCE": {
+                "precision": 0.9978354978354979,
+                "recall": 0.9971160778658976,
+                "f1-score": 0.997475658131987,
+                "support": 1387.0
+              },
+              "DDOS": {
+                "precision": 0.9953302901516344,
+                "recall": 0.9968994692311735,
+                "f1-score": 0.9961142617097248,
+                "support": 19029.0
+              },
+              "DOS": {
+                "precision": 0.9947208121827411,
+                "recall": 0.9992424021678953,
+                "f1-score": 0.9969764805070209,
+                "support": 34319.0
+              },
+              "PORTSCAN": {
+                "precision": 0.9971065322227093,
+                "recall": 0.999033646666081,
+                "f1-score": 0.9980691592066,
+                "support": 45532.0
+              },
+              "WEB_ATTACK": {
+                "precision": 0.9,
+                "recall": 1.0,
+                "f1-score": 0.9473684210526315,
+                "support": 18.0
+              },
+              "accuracy": 0.9988613734142703,
+              "macro avg": {
+                "precision": 0.9704009970243509,
+                "recall": 0.99874457098153,
+                "f1-score": 0.9838788074780134,
+                "support": 416291.0
+              },
+              "weighted avg": {
+                "precision": 0.9988679784225106,
+                "recall": 0.9988613734142703,
+                "f1-score": 0.998863060130692,
+                "support": 416291.0
+              }
+            },
+            "confusion_matrix": [
+              [
+                315517,
+                15,
+                3,
+                67,
+                122,
+                132,
+                2
+              ],
+              [
+                0,
+                148,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              [
+                4,
+                0,
+                1383,
+                0,
+                0,
+                0,
+                0
+              ],
+              [
+                3,
+                0,
+                0,
+                18970,
+                56,
+                0,
+                0
+              ],
+              [
+                6,
+                0,
+                0,
+                20,
+                34293,
+                0,
+                0
+              ],
+              [
+                38,
+                0,
+                0,
+                2,
+                4,
+                45488,
+                0
+              ],
+              [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                18
+              ]
+            ],
+            "key_class_recall": {
+              "BENIGN": 0.9989204009396627,
+              "PORTSCAN": 0.999033646666081,
+              "BRUTE_FORCE": 0.9971160778658976,
+              "DOS": 0.9992424021678953
+            }
+          },
+          "test": {
+            "accuracy": 0.9987941098753272,
+            "macro_f1": 0.9892362415809842,
+            "benign_false_positive_rate": 0.0011460846329679794,
+            "classification_report": {
+              "BENIGN": {
+                "precision": 0.9998542190896933,
+                "recall": 0.998853915367032,
+                "f1-score": 0.9993538169147925,
+                "support": 315858.0
+              },
+              "BOTNET": {
+                "precision": 0.930379746835443,
+                "recall": 1.0,
+                "f1-score": 0.9639344262295082,
+                "support": 147.0
+              },
+              "BRUTE_FORCE": {
+                "precision": 0.998551774076756,
+                "recall": 0.9942321557317952,
+                "f1-score": 0.9963872832369942,
+                "support": 1387.0
+              },
+              "DDOS": {
+                "precision": 0.9959031461736436,
+                "recall": 0.996426506910505,
+                "f1-score": 0.9961647578018283,
+                "support": 19029.0
+              },
+              "DOS": {
+                "precision": 0.99382698159687,
+                "recall": 0.99924238009208,
+                "f1-score": 0.996527323714456,
+                "support": 34318.0
+              },
+              "PORTSCAN": {
+                "precision": 0.9966918611019827,
+                "recall": 0.9991654221207064,
+                "f1-score": 0.997927108810336,
+                "support": 45532.0
+              },
+              "WEB_ATTACK": {
+                "precision": 0.95,
+                "recall": 1.0,
+                "f1-score": 0.9743589743589743,
+                "support": 19.0
+              },
+              "accuracy": 0.9987941098753272,
+              "macro avg": {
+                "precision": 0.9807439612677699,
+                "recall": 0.9982743400317312,
+                "f1-score": 0.9892362415809842,
+                "support": 416290.0
+              },
+              "weighted avg": {
+                "precision": 0.9987997074379321,
+                "recall": 0.9987941098753272,
+                "f1-score": 0.9987954532558715,
+                "support": 416290.0
+              }
+            },
+            "confusion_matrix": [
+              [
+                315496,
+                11,
+                2,
+                58,
+                142,
+                148,
+                1
+              ],
+              [
+                0,
+                147,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              [
+                8,
+                0,
+                1379,
+                0,
+                0,
+                0,
+                0
+              ],
+              [
+                1,
+                0,
+                0,
+                18961,
+                65,
+                2,
+                0
+              ],
+              [
+                6,
+                0,
+                0,
+                19,
+                34292,
+                1,
+                0
+              ],
+              [
+                31,
+                0,
+                0,
+                1,
+                6,
+                45494,
+                0
+              ],
+              [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                19
+              ]
+            ],
+            "key_class_recall": {
+              "BENIGN": 0.998853915367032,
+              "PORTSCAN": 0.9991654221207064,
+              "BRUTE_FORCE": 0.9942321557317952,
+              "DOS": 0.99924238009208
+            }
+          },
+          "eval_pcap_by_src_ip": {
+            "10.210.0.10": {
+              "BENIGN": 10
+            },
+            "10.210.0.11": {
+              "BENIGN": 9
+            },
+            "10.210.0.12": {
+              "BENIGN": 9
+            },
+            "10.210.0.2": {
+              "PORTSCAN": 15,
+              "BENIGN": 1
+            },
+            "10.210.0.3": {
+              "PORTSCAN": 2,
+              "BRUTE_FORCE": 12,
+              "BENIGN": 5
+            },
+            "10.210.0.4": {
+              "PORTSCAN": 1,
+              "BENIGN": 49
+            }
+          }
+        }
+      }
+    }
+  },
+  "model_artifacts_saved": false,
+  "elapsed_seconds": 78.622,
+  "status": "completed"
+}
