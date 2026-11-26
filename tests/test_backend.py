@@ -505,3 +505,38 @@ def test_rule_promoted_benign_ingest_contract(response_event_factory):
     ):
         with pytest.raises(ValidationError):
             AlertIngest.model_validate({"event": event.to_dict(), "decision": bad_decision, "firewall": proposal})
+
+
+def test_rule_promoted_alerts_surface_in_stats_analytics_and_filters(
+        backend_runtime, sensor_headers, admin_headers, response_event_factory):
+    from backend.firewall import FirewallController
+
+    client = backend_runtime.client
+    event = response_event_factory(src_ip="10.10.0.44", label="BENIGN")
+    proposal = FirewallController().block_ip(event.src_ip, "DOS")
+    body = {
+        "event": event.to_dict(),
+        "decision": {"action": "candidate", "reason": "rule:service_flood", "evidence_count": 30, "threat": "DOS"},
+        "firewall": proposal,
+    }
+    assert client.post("/api/alerts/ingest", json=body, headers=sensor_headers).status_code == 201
+
+    all_alerts = client.get("/api/alerts", headers=admin_headers).json()
+    assert len(all_alerts) == 1
+    assert all_alerts[0]["label"] == "BENIGN"
+    assert all_alerts[0]["detection_source"] == "rule"
+    assert all_alerts[0]["decision_threat"] == "DOS"
+
+    assert len(client.get("/api/alerts?label=DOS", headers=admin_headers).json()) == 1
+    assert len(client.get("/api/alerts?detection_source=rule", headers=admin_headers).json()) == 1
+    assert client.get("/api/alerts?detection_source=model", headers=admin_headers).json() == []
+
+    stats = client.get("/api/stats", headers=admin_headers).json()
+    assert stats["total_events"] == 1
+    assert stats["total_attacks"] == 1
+    assert stats["rule_promoted_attacks"] == 1
+    assert stats["threat_distribution"]["DOS"] == 1
+
+    analytics = client.get("/api/analytics", headers=admin_headers).json()
+    assert analytics["attack_flows"] == 1
+    assert analytics["top_sources"] == [{"ip": "10.10.0.44", "count": 1}]

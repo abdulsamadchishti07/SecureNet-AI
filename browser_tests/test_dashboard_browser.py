@@ -196,3 +196,34 @@ def test_enforced_block_and_rolled_back_tab(page, login, dashboard_server, detec
     expect(page.locator("#block-rows")).to_contain_text("ROLLED_BACK", timeout=10000)
     expect(page.locator("#actual-blocks")).to_have_text("0")
 
+
+def test_rule_promoted_alert_visibility_and_forensics(page, login, dashboard_server, detection):
+    from backend.firewall import FirewallController
+
+    event = detection(label="BENIGN").to_dict()
+    proposal = FirewallController().block_ip(event["src_ip"], "DOS")
+    body = {
+        "event": event,
+        "decision": {"action": "candidate", "reason": "rule:service_flood", "evidence_count": 30, "threat": "DOS"},
+        "firewall": proposal,
+    }
+    config = dashboard_server.config
+    headers = {"X-Sensor-Token": config.SENSOR_API_TOKEN, "X-Sensor-ID": config.SENSOR_ID}
+    assert dashboard_server.client.post("/api/alerts/ingest", json=body, headers=headers).status_code == 201
+
+    login()
+    expect(page.locator("#alert-rows")).to_contain_text("RULE · DOS", timeout=10000)
+    expect(page.locator("#alert-rows")).to_contain_text("ML: BENIGN")
+    expect(page.locator("#total-attacks")).to_have_text("1")
+
+    page.locator("#feed-attacks").click()
+    expect(page.locator("#live-feed .feed-item")).to_have_count(1)
+    expect(page.locator("#live-feed")).to_contain_text("RULE · DOS")
+
+    page.locator("#live-feed .feed-item").first.click()
+    dialog = page.locator("#event-dialog")
+    expect(dialog).to_be_visible()
+    expect(page.locator("#event-details")).to_contain_text("Cross-flow burst rule")
+    expect(page.locator("#event-details")).to_contain_text("DOS")
+    expect(page.locator("#event-details")).to_contain_text("BENIGN")
+

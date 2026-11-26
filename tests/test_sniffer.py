@@ -243,3 +243,41 @@ def test_live_capture_raises_scapy_bufsize_and_reloads_unknown_iface(monkeypatch
     gen.close()
     assert fake_conf.bufsize >= capture.LIVE_CAPTURE_BUFSIZE
     assert fake_conf.ifaces.reloaded is True
+
+
+def test_cli_burst_rule_flags_wire_into_policy_and_validate(
+        train_dataset, dataset_cases, monkeypatch, capsys, tmp_path):
+    trained = train_dataset(next(c for c in dataset_cases if c.name == "unified"))
+    capsys.readouterr()
+    for bad in (["--auth-burst-flows", "0"], ["--flood-burst-flows", "0"], ["--burst-window", "0"]):
+        with pytest.raises(SystemExit) as caught:
+            sniffer_main.main(["-r", "in.pcap", "--predict", "--respond", *bad])
+        assert caught.value.code == 2
+
+    captured = {}
+
+    class SpyDispatcher:
+        def __init__(self, *args, policy=None, **kwargs):
+            captured["policy"] = policy
+        def __enter__(self):
+            return self
+        def __exit__(self, *args):
+            pass
+        def stats(self):
+            return {}
+
+    monkeypatch.setattr("backend.worker.ResponseDispatcher", SpyDispatcher)
+    monkeypatch.setattr(sniffer_main, "start_capture", lambda *a: iter(()))
+    monkeypatch.setattr(sniffer_main, "run", lambda *a: None)
+    assert trained.bundle_path.exists()
+    sniffer_main.main([
+        "-r", "in.pcap", "--predict", "--respond",
+        "--no-burst-rules", "--auth-burst-flows", "5", "--flood-burst-flows", "12", "--burst-window", "4.5",
+        "--alert-log", str(tmp_path / "burst.jsonl"),
+    ])
+    capsys.readouterr()
+    policy = captured["policy"]
+    assert policy.burst_rules is False
+    assert policy.auth_burst_flows == 5
+    assert policy.flood_burst_flows == 12
+    assert policy.burst_window == 4.5
