@@ -642,6 +642,27 @@ def test_stats_keep_enforced_mode_during_pending_unblock_and_expiry(
     assert cleared_stats["response_mode"] == "dry_run"
 
 
+def test_helper_forward_hook_builds_forward_chain_and_validates_hook(tmp_path):
+    runner = StubNftRunner()
+    with FwHelperServer(socket_path=tmp_path / "fwd.sock", hook="forward", runner=runner):
+        client = FwHelperClient(tmp_path / "fwd.sock")
+        client.start()
+        assert "hook forward priority filter" in runner.calls[0][1]
+        assert "hook input" not in runner.calls[0][1]
+        client.rollback()
+
+    both_runner = StubNftRunner()
+    with FwHelperServer(socket_path=tmp_path / "both.sock", hook="both", runner=both_runner):
+        client = FwHelperClient(tmp_path / "both.sock")
+        client.start()
+        assert "hook input priority filter" in both_runner.calls[0][1]
+        assert "hook forward priority filter" in both_runner.calls[0][1]
+        client.rollback()
+
+    with pytest.raises(ValueError, match="hook"):
+        FwHelperServer(socket_path=tmp_path / "bad.sock", hook="output", runner=runner)
+
+
 def test_sniffer_sigterm_exits_cleanly_with_response_summary(
         tmp_path, isolated_project, train_dataset, dataset_cases):
     from hashlib import sha256
