@@ -1,0 +1,144 @@
+{
+  "commit": "1224048b7a548bdc1324e85c39360814df880208",
+  "date": "2026-11-26",
+  "confirmed_application_defects": 10,
+  "application_source_modified": false,
+  "suites": {
+    "pytest": [
+      {
+        "tests": "486",
+        "failures": "0",
+        "errors": "0",
+        "skipped": "1",
+        "time": "86.526"
+      }
+    ],
+    "browser": [
+      {
+        "tests": "11",
+        "failures": "1",
+        "errors": "0",
+        "skipped": "0",
+        "time": "61.758"
+      }
+    ],
+    "reproductions": [
+      {
+        "tests": "10",
+        "failures": "10",
+        "errors": "0",
+        "skipped": "0",
+        "time": "4.068"
+      }
+    ],
+    "browser-reproductions": [
+      {
+        "tests": "1",
+        "failures": "1",
+        "errors": "0",
+        "skipped": "0",
+        "time": "4.835"
+      }
+    ]
+  },
+  "live_lab_status": "ok",
+  "mutations": {
+    "scope": "five targeted mutations; not a coverage score",
+    "results": [
+      {
+        "name": "selection_uses_test_holdout",
+        "file": "ml_engine/train.py",
+        "before": "validation = payload[\"splits\"][\"validation\"]",
+        "after": "validation = payload[\"splits\"][\"test\"]",
+        "tests": [
+          "tests/test_training.py",
+          "tests/test_evaluation.py"
+        ],
+        "returncode": 0,
+        "outcome": "SURVIVED",
+        "elapsed_seconds": 9.953,
+        "summary": "45 passed, 2081 warnings in 7.13s"
+      },
+      {
+        "name": "fabricated_accuracy_and_fpr",
+        "file": "ml_engine/train.py",
+        "before": "\"accuracy\": float(accuracy_score(y_true, y_pred)),",
+        "after": "\"accuracy\": 0.123456,",
+        "tests": [
+          "tests/test_evaluation.py"
+        ],
+        "returncode": 0,
+        "outcome": "SURVIVED",
+        "elapsed_seconds": 7.143,
+        "summary": "15 passed, 1111 warnings in 4.32s"
+      },
+      {
+        "name": "refresh_rotation_allows_reuse",
+        "file": "backend/main.py",
+        "before": "        revoke_jti(claims[\"jti\"])\n        return issue_tokens(user.id, config)",
+        "after": "        # MUTANT: do not consume the old token\n        return issue_tokens(user.id, config)",
+        "tests": [
+          "tests/test_backend.py::test_access_and_sliding_refresh_token_rotation_and_expiry"
+        ],
+        "returncode": 1,
+        "outcome": "KILLED",
+        "elapsed_seconds": 3.814,
+        "summary": "1 failed, 1 warning in 1.02s"
+      },
+      {
+        "name": "low_confidence_gate_removed",
+        "file": "sniffer/rules.py",
+        "before": "if event.label != \"BENIGN\" and event.confidence >= self.confidence:",
+        "after": "if event.label != \"BENIGN\":",
+        "tests": [
+          "tests/test_response.py::test_policy_never_promotes_benign_web_or_low_score"
+        ],
+        "returncode": 1,
+        "outcome": "KILLED",
+        "elapsed_seconds": 2.932,
+        "summary": "1 failed, 2 passed, 1 warning in 0.14s"
+      },
+      {
+        "name": "forward_hook_changed_to_input",
+        "file": "backend/fw_helper.py",
+        "before": "hooks = (\"input\", \"forward\") if self.hook == \"both\" else (self.hook,)",
+        "after": "hooks = (\"input\",)",
+        "tests": [
+          "tests/test_enforcement.py::test_helper_forward_hook_builds_forward_chain_and_validates_hook"
+        ],
+        "returncode": 1,
+        "outcome": "KILLED",
+        "elapsed_seconds": 3.584,
+        "summary": "1 failed, 1 warning in 0.75s"
+      }
+    ]
+  },
+  "evidence_sha256": {
+    "REPORT.md": "204896d90c1571c3193c6d4d775c8eca1e3bf7d1e68c805ee72e4a049be2cbaa",
+    "browser-expiry-recheck.log": "1725a4c7fc118f8b53786e6e3e3bf863198026cff23ad3b2591306e05ba2f7a4",
+    "browser-reproductions.log": "182d5380c2209511c0698d2252d9e20334c293cc674921025818fb376d121bd5",
+    "browser-reproductions.xml": "5aaec8957c29f4c5db20ff147da99946bda716f8f40f88a7946d35a69a2d94e0",
+    "browser.log": "27ceb73ba3954ad23df4614ad1a406bf1bcce821bf2ef9d7a58020e3f42b1971",
+    "browser.xml": "98dbfccc539b958fa7b695fbe96577b042d26001e102d02e90a9fa3b4c3b834f",
+    "browser_repro_cases.py": "6292eff8ef0241abf54552c0468ea987b627b532d60ff28d0c43d46380d4500c",
+    "frontend-build.log": "93916ad0e3b3280cc99554699b911754a5517d5748e2c2790588a16fc334219e",
+    "installed-models.log": "93c06b5e5e63cf63366842522434cfdd84db8613e87852d1060636a28e19e75e",
+    "live-lab.json": "ce4e3616ea460a00298a725f6cf3d986bea32f7658a1d49d4fea3cc8af91d2d2",
+    "live-lab.log": "997ef76ae1ba877bab53b3461430e8872b74cd5e497997e9d936325700f6b79a",
+    "logout-refresh-race.png": "cd8a3b43b6aba58b6bedfdc697be72e63257cc31f3bcf4961b2f31023a23f263",
+    "mutation-run.log": "9cd6b058454af1e5933a965cfc9244fee511fe79fdfaa2497758641f0eaa13c5",
+    "mutation_check.py": "3e5695f41957b0c7401a09a1bb74688485ae12b173216e385bf298e145a71d25",
+    "mutation_fabricated_accuracy_and_fpr.log": "321d4fcbfc20c0afdd0d27a94b811d0b6e256930a7727158b2bb6771b80144dc",
+    "mutation_forward_hook_changed_to_input.log": "e6749ef07c7548b80907465c18e1136496e710c706700ecbf874b7a9ad2a9f15",
+    "mutation_low_confidence_gate_removed.log": "a637771a7e44e20eb1584b2f17ff0ae8efe8d78f770c8aa81d4fad531c16d620",
+    "mutation_refresh_rotation_allows_reuse.log": "11cedbb3c9bb32962344e781a9a60de0c351f7986cabefb7e36b96af7608eafe",
+    "mutation_selection_uses_test_holdout.log": "675c31d76fa4dbe9d521f34babc06865a2eabc40db87d845dbc510f8592e9890",
+    "mutations.json": "3af0dbef5ba02aa54f8b656b14cf1ab5d873cae2cc18019e1b1b076aba1296cf",
+    "pytest.log": "39e7a11f5f3d3c00a243dea866f384f9e52ba06d06dd068c5aab618620c08d9c",
+    "pytest.xml": "7089c69aa9a76f6863709d9443a39d435305935d7065195a5b72c15cd83ab84e",
+    "repro_cases.py": "ca4fe397b8984c4c92cea12da87d6807fc8fae4dc9fa09783616de9453d23424",
+    "reproductions.log": "99cbf21d9827ff2e6eda5af773ded486f696248a25e11150ffc3ba38d1a4a2aa",
+    "reproductions.xml": "2a071a82facfd5275e331618821f102881e8748609a8b36cf44a6b951b7ac050"
+  },
+  "concurrent_workspace_change": "reports/sprint9/virtual_rpi_gateway.json; preserved, not produced by this audit"
+}

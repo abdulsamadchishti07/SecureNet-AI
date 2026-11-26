@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="10" skipped="0" tests="10" time="4.068" timestamp="2026-11-26T19:17:53.196815+05:00" hostname="archlinux"><testcase classname="reports.project_audit_2026-11-26.repro_cases" name="test_existing_block_accepts_a_different_new_threat[dry_run]" time="0.299"><failure message="AssertionError: Changing attack class loses the second event: [201, 422]&#10;assert [201, 422] == [201, 201]&#10;  &#10;  At index 1 diff: 422 != 201&#10;  &#10;  Full diff: (-: missing in left side, +: extra in left side)&#10;    [&#10;        201,&#10;  -     201,...&#10;  &#10;  ...Full output truncated, use '-vv' to show">reports/project_audit_2026-11-26/repro_cases.py:81: in test_existing_block_accepts_a_different_new_threat
+    assert statuses == [201, 201], f"Changing attack class loses the second event: {statuses}"
+E   AssertionError: Changing attack class loses the second event: [201, 422]
+E   assert [201, 422] == [201, 201]
+E     
+E     At index 1 diff: 422 != 201
+E     
+E     Full diff: (-: missing in left side, +: extra in left side)
+E       [
+E           201,
+E     -     201,...
+E     
+E     ...Full output truncated, use '-vv' to show</failure></testcase><testcase classname="reports.project_audit_2026-11-26.repro_cases" name="test_existing_block_accepts_a_different_new_threat[enforced]" time="0.277"><failure message="AssertionError: Changing attack class loses the second event: [201, 422]&#10;assert [201, 422] == [201, 201]&#10;  &#10;  At index 1 diff: 422 != 201&#10;  &#10;  Full diff: (-: missing in left side, +: extra in left side)&#10;    [&#10;        201,&#10;  -     201,...&#10;  &#10;  ...Full output truncated, use '-vv' to show">reports/project_audit_2026-11-26/repro_cases.py:81: in test_existing_block_accepts_a_different_new_threat
+    assert statuses == [201, 201], f"Changing attack class loses the second event: {statuses}"
+E   AssertionError: Changing attack class loses the second event: [201, 422]
+E   assert [201, 422] == [201, 201]
+E     
+E     At index 1 diff: 422 != 201
+E     
+E     Full diff: (-: missing in left side, +: extra in left side)
+E       [
+E           201,
+E     -     201,...
+E     
+E     ...Full output truncated, use '-vv' to show</failure></testcase><testcase classname="reports.project_audit_2026-11-26.repro_cases" name="test_logout_revocation_survives_api_restart" time="0.500"><failure message="AssertionError: Logged-out token becomes valid after a fresh app starts&#10;assert 200 == 401&#10; +  where 200 = &lt;Response [200 OK]&gt;.status_code">reports/project_audit_2026-11-26/repro_cases.py:90: in test_logout_revocation_survives_api_restart
+    assert response.status_code == 401, "Logged-out token becomes valid after a fresh app starts"
+E   AssertionError: Logged-out token becomes valid after a fresh app starts
+E   assert 200 == 401
+E    +  where 200 = &lt;Response [200 OK]&gt;.status_code</failure></testcase><testcase classname="reports.project_audit_2026-11-26.repro_cases" name="test_concurrent_refresh_consumes_token_once" time="0.466"><failure message="AssertionError: Both requests consumed one refresh token: [200, 200]&#10;assert [200, 200] == [200, 401]&#10;  &#10;  At index 1 diff: 200 != 401&#10;  &#10;  Full diff: (-: missing in left side, +: extra in left side)&#10;    [&#10;        200,&#10;  -     401,...&#10;  &#10;  ...Full output truncated, use '-vv' to show">reports/project_audit_2026-11-26/repro_cases.py:113: in test_concurrent_refresh_consumes_token_once
+    assert sorted(statuses) == [200, 401], f"Both requests consumed one refresh token: {statuses}"
+E   AssertionError: Both requests consumed one refresh token: [200, 200]
+E   assert [200, 200] == [200, 401]
+E     
+E     At index 1 diff: 200 != 401
+E     
+E     Full diff: (-: missing in left side, +: extra in left side)
+E       [
+E           200,
+E     -     401,...
+E     
+E     ...Full output truncated, use '-vv' to show</failure></testcase><testcase classname="reports.project_audit_2026-11-26.repro_cases" name="test_helper_duplicate_daemon_cannot_replace_live_socket" time="0.402"><failure message="AssertionError: Second daemon replaced the socket and initialized the same nftables table&#10;assert not True">reports/project_audit_2026-11-26/repro_cases.py:137: in test_helper_duplicate_daemon_cannot_replace_live_socket
+    assert not accepted, "Second daemon replaced the socket and initialized the same nftables table"
+E   AssertionError: Second daemon replaced the socket and initialized the same nftables table
+E   assert not True</failure></testcase><testcase classname="reports.project_audit_2026-11-26.repro_cases" name="test_helper_shutdown_reports_failed_rollback" time="0.001"><failure message="AssertionError: Helper stopped its watchdog and returned success with table_active=True&#10;assert None is not None">reports/project_audit_2026-11-26/repro_cases.py:153: in test_helper_shutdown_reports_failed_rollback
+    assert error is not None, "Helper stopped its watchdog and returned success with table_active=True"
+E   AssertionError: Helper stopped its watchdog and returned success with table_active=True
+E   assert None is not None</failure></testcase><testcase classname="reports.project_audit_2026-11-26.repro_cases" name="test_other_response_mode_cannot_starve_valid_commands" time="0.004"><failure message="ValueError: Unsupported sensor command">reports/project_audit_2026-11-26/repro_cases.py:162: in test_other_response_mode_cannot_starve_valid_commands
+    worker._receive_commands(commands)
+backend/worker.py:103: in _receive_commands
+    raise ValueError("Unsupported sensor command")
+E   ValueError: Unsupported sensor command</failure></testcase><testcase classname="reports.project_audit_2026-11-26.repro_cases" name="test_rule_reason_and_threat_must_agree" time="0.239"><failure message="AssertionError: Accepted conflicting rule identity: UI says DOS, SQL stats say BRUTE_FORCE&#10;assert 201 == 422&#10; +  where 201 = &lt;Response [201 Created]&gt;.status_code">reports/project_audit_2026-11-26/repro_cases.py:175: in test_rule_reason_and_threat_must_agree
+    assert response.status_code == 422, "Accepted conflicting rule identity: UI says DOS, SQL stats say BRUTE_FORCE"
+E   AssertionError: Accepted conflicting rule identity: UI says DOS, SQL stats say BRUTE_FORCE
+E   assert 201 == 422
+E    +  where 201 = &lt;Response [201 Created]&gt;.status_code</failure></testcase><testcase classname="reports.project_audit_2026-11-26.repro_cases" name="test_calibration_accepts_dispatcher_logs_with_reconciliation" time="0.001"><failure message="KeyError: 'source'">reports/project_audit_2026-11-26/repro_cases.py:188: in test_calibration_accepts_dispatcher_logs_with_reconciliation
+    assert len(load_events(path)) == 1
+               ^^^^^^^^^^^^^^^^^
+sniffer/calibration.py:22: in load_events
+    metadata = {name: row[name] for name in ("source", "event_id", "model_scope", "model_sha256")}
+                      ^^^^^^^^^
+E   KeyError: 'source'</failure></testcase><testcase classname="reports.project_audit_2026-11-26.repro_cases" name="test_capture_backlog_is_bounded" time="0.167"><failure message="AssertionError: Unbounded capture queue accepted 19999 waiting packets&#10;assert 0 &gt; 0&#10; +  where 0 = &lt;queue.Queue object at 0x7f05b92d7c50&gt;.maxsize">reports/project_audit_2026-11-26/repro_cases.py:215: in test_capture_backlog_is_bounded
+    assert queues[0].maxsize &gt; 0, f"Unbounded capture queue accepted {queues[0].qsize()} waiting packets"
+E   AssertionError: Unbounded capture queue accepted 19999 waiting packets
+E   assert 0 &gt; 0
+E    +  where 0 = &lt;queue.Queue object at 0x7f05b92d7c50&gt;.maxsize</failure></testcase></testsuite></testsuites>

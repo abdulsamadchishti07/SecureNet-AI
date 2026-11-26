@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="1" skipped="0" tests="1" time="4.835" timestamp="2026-11-26T19:17:53.195738+05:00" hostname="archlinux"><testcase classname="reports.project_audit_2026-11-26.browser_repro_cases" name="test_inflight_refresh_cannot_restore_signed_out_session" time="3.090"><failure message="AssertionError: Late refresh undid sign-out: workspace_visible=True, refresh_token_stored=True&#10;assert (not True)">reports/project_audit_2026-11-26/browser_repro_cases.py:37: in test_inflight_refresh_cannot_restore_signed_out_session
+    assert not restored and not persisted, (
+E   AssertionError: Late refresh undid sign-out: workspace_visible=True, refresh_token_stored=True
+E   assert (not True)</failure></testcase></testsuite></testsuites>

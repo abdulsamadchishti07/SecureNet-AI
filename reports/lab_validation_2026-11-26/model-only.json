@@ -1,0 +1,147 @@
+{
+  "schema_version": 1,
+  "status": "completed_with_gaps",
+  "mode": "model_only",
+  "trials_requested": 1,
+  "trials": [
+    {
+      "trial": 1,
+      "scenarios": {
+        "PORTSCAN": {
+          "vector": "PORTSCAN",
+          "tool": "python-tcp-connect",
+          "source_ip": "10.210.0.2",
+          "baseline_reachable": true,
+          "predicted_labels": {
+            "PORTSCAN": 14
+          },
+          "emitted_flows": 14,
+          "observation_seconds": 10,
+          "mitigation_latency_seconds": 0.593595,
+          "packet_drop_verified": true,
+          "manual_unblock_recovered": true,
+          "classification_match": true,
+          "status": "mitigated",
+          "enforced_label": "PORTSCAN",
+          "detection_source": "model",
+          "decision_reason": "repeated_high_score_flows"
+        },
+        "BRUTE_FORCE": {
+          "vector": "BRUTE_FORCE",
+          "tool": "hydra",
+          "source_ip": "10.210.0.3",
+          "baseline_reachable": true,
+          "predicted_labels": {
+            "PORTSCAN": 16
+          },
+          "emitted_flows": 16,
+          "observation_seconds": 10,
+          "mitigation_latency_seconds": null,
+          "packet_drop_verified": false,
+          "manual_unblock_recovered": null,
+          "classification_match": false,
+          "status": "missed"
+        },
+        "DOS": {
+          "vector": "DOS",
+          "tool": "curl-concurrent",
+          "source_ip": "10.210.0.4",
+          "baseline_reachable": true,
+          "predicted_labels": {
+            "BENIGN": 48
+          },
+          "emitted_flows": 48,
+          "observation_seconds": 10,
+          "mitigation_latency_seconds": null,
+          "packet_drop_verified": false,
+          "manual_unblock_recovered": null,
+          "classification_match": false,
+          "status": "missed"
+        }
+      },
+      "benign_exposure": {
+        "requests_attempted": 50,
+        "requests_succeeded": 50,
+        "false_blocked_ips": []
+      }
+    }
+  ],
+  "summary": {
+    "by_vector": {
+      "PORTSCAN": {
+        "tool": "python-tcp-connect",
+        "trials": 1,
+        "mitigated": 1,
+        "mitigation_rate": 1.0,
+        "detection_sources": {
+          "model": 1
+        },
+        "latency_seconds": {
+          "count": 1,
+          "min": 0.593595,
+          "median": 0.593595,
+          "p95": 0.593595,
+          "max": 0.593595
+        }
+      },
+      "BRUTE_FORCE": {
+        "tool": "hydra",
+        "trials": 1,
+        "mitigated": 0,
+        "mitigation_rate": 0.0,
+        "detection_sources": {},
+        "latency_seconds": {
+          "count": 0,
+          "min": null,
+          "median": null,
+          "p95": null,
+          "max": null
+        }
+      },
+      "DOS": {
+        "tool": "curl-concurrent",
+        "trials": 1,
+        "mitigated": 0,
+        "mitigation_rate": 0.0,
+        "detection_sources": {},
+        "latency_seconds": {
+          "count": 0,
+          "min": null,
+          "median": null,
+          "p95": null,
+          "max": null
+        }
+      }
+    },
+    "benign_exposure": {
+      "benign_ips": [
+        "10.210.0.10",
+        "10.210.0.11",
+        "10.210.0.12"
+      ],
+      "source_trials": 3,
+      "false_blocked_source_trials": 0,
+      "false_block_rate": 0.0,
+      "requests_attempted": 50,
+      "requests_succeeded": 50
+    }
+  },
+  "recorded_at": "2026-11-26T15:03:54.476035+00:00",
+  "source_hashes": {
+    "scripts/netns_real_tools_benchmark.py": "81fd0a2a232ea318b6a69ed8e1736a77230651c4847283179a229328dfd458c6",
+    "scripts/netns_real_tools_benchmark.sh": "2366033154d831a1647c7cab2088a45992ed3233bf8d58c157dd2bba15cd57ff",
+    "ml_engine/models/unified_v1/inference_bundle.pkl": "5e8fcee635593d6917cf573284ac137797768f37db33bc3ae6501d7f9fe1f3d6"
+  },
+  "policy": {
+    "confidence": 0.9,
+    "min_flows": 3,
+    "window_seconds": 60,
+    "termination_grace": 0.1,
+    "burst_rules": false
+  },
+  "recovery": {
+    "sigkill_rollback_recovered": true,
+    "startup_db_reconciled": true,
+    "sigterm_exit_code": 0
+  }
+}

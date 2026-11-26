@@ -1,0 +1,71 @@
+{
+  "scope": "five targeted mutations; not a coverage score",
+  "results": [
+    {
+      "name": "selection_uses_test_holdout",
+      "file": "ml_engine/train.py",
+      "before": "validation = payload[\"splits\"][\"validation\"]",
+      "after": "validation = payload[\"splits\"][\"test\"]",
+      "tests": [
+        "tests/test_training.py",
+        "tests/test_evaluation.py"
+      ],
+      "returncode": 0,
+      "outcome": "SURVIVED",
+      "elapsed_seconds": 9.953,
+      "summary": "45 passed, 2081 warnings in 7.13s"
+    },
+    {
+      "name": "fabricated_accuracy_and_fpr",
+      "file": "ml_engine/train.py",
+      "before": "\"accuracy\": float(accuracy_score(y_true, y_pred)),",
+      "after": "\"accuracy\": 0.123456,",
+      "tests": [
+        "tests/test_evaluation.py"
+      ],
+      "returncode": 0,
+      "outcome": "SURVIVED",
+      "elapsed_seconds": 7.143,
+      "summary": "15 passed, 1111 warnings in 4.32s"
+    },
+    {
+      "name": "refresh_rotation_allows_reuse",
+      "file": "backend/main.py",
+      "before": "        revoke_jti(claims[\"jti\"])\n        return issue_tokens(user.id, config)",
+      "after": "        # MUTANT: do not consume the old token\n        return issue_tokens(user.id, config)",
+      "tests": [
+        "tests/test_backend.py::test_access_and_sliding_refresh_token_rotation_and_expiry"
+      ],
+      "returncode": 1,
+      "outcome": "KILLED",
+      "elapsed_seconds": 3.814,
+      "summary": "1 failed, 1 warning in 1.02s"
+    },
+    {
+      "name": "low_confidence_gate_removed",
+      "file": "sniffer/rules.py",
+      "before": "if event.label != \"BENIGN\" and event.confidence >= self.confidence:",
+      "after": "if event.label != \"BENIGN\":",
+      "tests": [
+        "tests/test_response.py::test_policy_never_promotes_benign_web_or_low_score"
+      ],
+      "returncode": 1,
+      "outcome": "KILLED",
+      "elapsed_seconds": 2.932,
+      "summary": "1 failed, 2 passed, 1 warning in 0.14s"
+    },
+    {
+      "name": "forward_hook_changed_to_input",
+      "file": "backend/fw_helper.py",
+      "before": "hooks = (\"input\", \"forward\") if self.hook == \"both\" else (self.hook,)",
+      "after": "hooks = (\"input\",)",
+      "tests": [
+        "tests/test_enforcement.py::test_helper_forward_hook_builds_forward_chain_and_validates_hook"
+      ],
+      "returncode": 1,
+      "outcome": "KILLED",
+      "elapsed_seconds": 3.584,
+      "summary": "1 failed, 1 warning in 0.75s"
+    }
+  ]
+}

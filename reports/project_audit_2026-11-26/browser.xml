@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="1" skipped="0" tests="11" time="61.758" timestamp="2026-11-26T19:08:10.040771+05:00" hostname="archlinux"><testcase classname="browser_tests.test_dashboard_browser" name="test_admin_live_event_details_and_acknowledged_unblock" time="7.125" /><testcase classname="browser_tests.test_dashboard_browser" name="test_operator_filters_and_no_admin_controls" time="1.840" /><testcase classname="browser_tests.test_dashboard_browser" name="test_reconnect_uses_new_ticket_and_logout_clears_session" time="1.944" /><testcase classname="browser_tests.test_dashboard_browser" name="test_expired_session_returns_to_login" time="31.474"><failure message="playwright._impl._errors.TimeoutError: Locator.click: Timeout 30000ms exceeded.&#10;Call log:&#10;  - waiting for get_by_role(&quot;button&quot;, name=&quot;Refresh&quot;, exact=True)&#10;    - locator resolved to &lt;button disabled id=&quot;refresh&quot; aria-busy=&quot;true&quot; class=&quot;button small&quot; aria-label=&quot;Refresh&quot;&gt;…&lt;/button&gt;&#10;  - attempting click action&#10;    2 × waiting for element to be visible, enabled and stable&#10;      - element is not enabled&#10;    - retrying click action&#10;    - waiting 20ms&#10;[+10 more lines; full report in element text]">page = &lt;Page url='http://127.0.0.1:37797/'&gt;
+login = &lt;function login.&lt;locals&gt;.sign_in at 0x7f254830ab90&gt;
+
+    def test_expired_session_returns_to_login(page, login):
+        login()
+        page.route("**/api/stats", lambda route: route.fulfill(status=401,
+            json={"detail": "Invalid or expired authentication token"}))
+&gt;       page.get_by_role("button", name="Refresh", exact=True).click()
+
+browser_tests/test_dashboard_browser.py:68: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+.venv/lib/python3.14/site-packages/playwright/sync_api/_generated.py:11021: in click
+    self._sync(
+.venv/lib/python3.14/site-packages/playwright/_impl/_locator.py:174: in click
+    return await self._frame._click(self._selector, strict=True, **params)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+.venv/lib/python3.14/site-packages/playwright/_impl/_frame.py:598: in _click
+    await self._channel.send("click", self._timeout, locals_to_params(locals()))
+.venv/lib/python3.14/site-packages/playwright/_impl/_connection.py:78: in send
+    return await self._connection.wrap_api_call(
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = &lt;playwright._impl._connection.Connection object at 0x7f2549802f90&gt;
+cb = &lt;function Channel.send.&lt;locals&gt;.&lt;lambda&gt; at 0x7f2549102400&gt;
+is_internal = False, title = None
+
+    async def wrap_api_call(
+        self, cb: Callable[[], Any], is_internal: bool = False, title: str = None
+    ) -&gt; Any:
+        if self._api_zone.get():
+            return await cb()
+        task = asyncio.current_task(self._loop)
+        parsed_st = _attach_api_call_information(
+            getattr(task, "__pw_stack__", None) or _capture_stack_trace(),
+            is_internal,
+            title,
+        )
+        self._api_zone.set(parsed_st)
+        try:
+            return await cb()
+        except Exception as error:
+&gt;           raise rewrite_error(error, f"{parsed_st['apiName']}: {error}") from None
+E           playwright._impl._errors.TimeoutError: Locator.click: Timeout 30000ms exceeded.
+E           Call log:
+E             - waiting for get_by_role("button", name="Refresh", exact=True)
+E               - locator resolved to &lt;button disabled id="refresh" aria-busy="true" class="button small" aria-label="Refresh"&gt;…&lt;/button&gt;
+E             - attempting click action
+E               2 × waiting for element to be visible, enabled and stable
+E                 - element is not enabled
+E               - retrying click action
+E               - waiting 20ms
+E               - waiting for element to be visible, enabled and stable
+E               - element is not enabled
+E             - retrying click action
+E               - waiting 100ms
+E               - waiting for element to be visible, enabled and stable
+E               - element is not stable
+E             - retrying click action
+E               - waiting 100ms
+E               - waiting for element to be visible, enabled and stable
+E             - element was detached from the DOM, retrying
+
+.venv/lib/python3.14/site-packages/playwright/_impl/_connection.py:636: TimeoutError</failure></testcase><testcase classname="browser_tests.test_dashboard_browser" name="test_mobile_layout_and_admin_provisioning" time="1.948" /><testcase classname="browser_tests.test_dashboard_browser" name="test_failed_request_is_visible_and_untrusted_text_is_inert" time="1.838" /><testcase classname="browser_tests.test_dashboard_browser" name="test_stopped_sensor_leaves_unblock_pending" time="1.996" /><testcase classname="browser_tests.test_dashboard_browser" name="test_duplicate_delivery_and_pagination" time="3.039" /><testcase classname="browser_tests.test_dashboard_browser" name="test_provisioning_rejects_byte_limit_and_duplicate_user" time="1.936" /><testcase classname="browser_tests.test_dashboard_browser" name="test_enforced_block_and_rolled_back_tab" time="6.559" /><testcase classname="browser_tests.test_dashboard_browser" name="test_rule_promoted_alert_visibility_and_forensics" time="1.797" /></testsuite></testsuites>

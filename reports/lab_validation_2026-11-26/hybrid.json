@@ -1,0 +1,428 @@
+{
+  "schema_version": 1,
+  "status": "ok",
+  "mode": "hybrid_ml_plus_burst_rules",
+  "trials_requested": 5,
+  "trials": [
+    {
+      "trial": 1,
+      "scenarios": {
+        "PORTSCAN": {
+          "vector": "PORTSCAN",
+          "tool": "python-tcp-connect",
+          "source_ip": "10.210.0.2",
+          "baseline_reachable": true,
+          "predicted_labels": {
+            "PORTSCAN": 13
+          },
+          "emitted_flows": 13,
+          "observation_seconds": 10,
+          "mitigation_latency_seconds": 0.588928,
+          "packet_drop_verified": true,
+          "manual_unblock_recovered": true,
+          "classification_match": true,
+          "status": "mitigated",
+          "enforced_label": "PORTSCAN",
+          "detection_source": "model",
+          "decision_reason": "repeated_high_score_flows"
+        },
+        "BRUTE_FORCE": {
+          "vector": "BRUTE_FORCE",
+          "tool": "hydra",
+          "source_ip": "10.210.0.3",
+          "baseline_reachable": true,
+          "predicted_labels": {
+            "PORTSCAN": 12
+          },
+          "emitted_flows": 12,
+          "observation_seconds": 10,
+          "mitigation_latency_seconds": 3.766143,
+          "packet_drop_verified": true,
+          "manual_unblock_recovered": true,
+          "classification_match": true,
+          "status": "mitigated",
+          "enforced_label": "BRUTE_FORCE",
+          "detection_source": "rule",
+          "decision_reason": "rule:auth_burst"
+        },
+        "DOS": {
+          "vector": "DOS",
+          "tool": "curl-concurrent",
+          "source_ip": "10.210.0.4",
+          "baseline_reachable": true,
+          "predicted_labels": {
+            "BENIGN": 48
+          },
+          "emitted_flows": 48,
+          "observation_seconds": 10,
+          "mitigation_latency_seconds": 1.327352,
+          "packet_drop_verified": true,
+          "manual_unblock_recovered": true,
+          "classification_match": true,
+          "status": "mitigated",
+          "enforced_label": "DOS",
+          "detection_source": "rule",
+          "decision_reason": "rule:service_flood"
+        }
+      },
+      "benign_exposure": {
+        "requests_attempted": 28,
+        "requests_succeeded": 28,
+        "false_blocked_ips": []
+      }
+    },
+    {
+      "trial": 2,
+      "scenarios": {
+        "PORTSCAN": {
+          "vector": "PORTSCAN",
+          "tool": "python-tcp-connect",
+          "source_ip": "10.210.0.2",
+          "baseline_reachable": true,
+          "predicted_labels": {
+            "PORTSCAN": 13
+          },
+          "emitted_flows": 13,
+          "observation_seconds": 10,
+          "mitigation_latency_seconds": 0.554704,
+          "packet_drop_verified": true,
+          "manual_unblock_recovered": true,
+          "classification_match": true,
+          "status": "mitigated",
+          "enforced_label": "PORTSCAN",
+          "detection_source": "model",
+          "decision_reason": "repeated_high_score_flows"
+        },
+        "BRUTE_FORCE": {
+          "vector": "BRUTE_FORCE",
+          "tool": "hydra",
+          "source_ip": "10.210.0.3",
+          "baseline_reachable": true,
+          "predicted_labels": {
+            "PORTSCAN": 12
+          },
+          "emitted_flows": 12,
+          "observation_seconds": 10,
+          "mitigation_latency_seconds": 3.70884,
+          "packet_drop_verified": true,
+          "manual_unblock_recovered": true,
+          "classification_match": true,
+          "status": "mitigated",
+          "enforced_label": "BRUTE_FORCE",
+          "detection_source": "rule",
+          "decision_reason": "rule:auth_burst"
+        },
+        "DOS": {
+          "vector": "DOS",
+          "tool": "curl-concurrent",
+          "source_ip": "10.210.0.4",
+          "baseline_reachable": true,
+          "predicted_labels": {
+            "BENIGN": 48
+          },
+          "emitted_flows": 48,
+          "observation_seconds": 10,
+          "mitigation_latency_seconds": 1.372828,
+          "packet_drop_verified": true,
+          "manual_unblock_recovered": true,
+          "classification_match": true,
+          "status": "mitigated",
+          "enforced_label": "DOS",
+          "detection_source": "rule",
+          "decision_reason": "rule:service_flood"
+        }
+      },
+      "benign_exposure": {
+        "requests_attempted": 27,
+        "requests_succeeded": 27,
+        "false_blocked_ips": []
+      }
+    },
+    {
+      "trial": 3,
+      "scenarios": {
+        "PORTSCAN": {
+          "vector": "PORTSCAN",
+          "tool": "python-tcp-connect",
+          "source_ip": "10.210.0.2",
+          "baseline_reachable": true,
+          "predicted_labels": {
+            "PORTSCAN": 11
+          },
+          "emitted_flows": 11,
+          "observation_seconds": 10,
+          "mitigation_latency_seconds": 0.574724,
+          "packet_drop_verified": true,
+          "manual_unblock_recovered": true,
+          "classification_match": true,
+          "status": "mitigated",
+          "enforced_label": "PORTSCAN",
+          "detection_source": "model",
+          "decision_reason": "repeated_high_score_flows"
+        },
+        "BRUTE_FORCE": {
+          "vector": "BRUTE_FORCE",
+          "tool": "hydra",
+          "source_ip": "10.210.0.3",
+          "baseline_reachable": true,
+          "predicted_labels": {
+            "PORTSCAN": 12
+          },
+          "emitted_flows": 12,
+          "observation_seconds": 10,
+          "mitigation_latency_seconds": 3.712728,
+          "packet_drop_verified": true,
+          "manual_unblock_recovered": true,
+          "classification_match": true,
+          "status": "mitigated",
+          "enforced_label": "BRUTE_FORCE",
+          "detection_source": "rule",
+          "decision_reason": "rule:auth_burst"
+        },
+        "DOS": {
+          "vector": "DOS",
+          "tool": "curl-concurrent",
+          "source_ip": "10.210.0.4",
+          "baseline_reachable": true,
+          "predicted_labels": {
+            "BENIGN": 45,
+            "PORTSCAN": 3
+          },
+          "emitted_flows": 48,
+          "observation_seconds": 10,
+          "mitigation_latency_seconds": 1.363342,
+          "packet_drop_verified": true,
+          "manual_unblock_recovered": true,
+          "classification_match": true,
+          "status": "mitigated",
+          "enforced_label": "DOS",
+          "detection_source": "rule",
+          "decision_reason": "rule:service_flood"
+        }
+      },
+      "benign_exposure": {
+        "requests_attempted": 27,
+        "requests_succeeded": 27,
+        "false_blocked_ips": []
+      }
+    },
+    {
+      "trial": 4,
+      "scenarios": {
+        "PORTSCAN": {
+          "vector": "PORTSCAN",
+          "tool": "python-tcp-connect",
+          "source_ip": "10.210.0.2",
+          "baseline_reachable": true,
+          "predicted_labels": {
+            "PORTSCAN": 14
+          },
+          "emitted_flows": 14,
+          "observation_seconds": 10,
+          "mitigation_latency_seconds": 0.645163,
+          "packet_drop_verified": true,
+          "manual_unblock_recovered": true,
+          "classification_match": true,
+          "status": "mitigated",
+          "enforced_label": "PORTSCAN",
+          "detection_source": "model",
+          "decision_reason": "repeated_high_score_flows"
+        },
+        "BRUTE_FORCE": {
+          "vector": "BRUTE_FORCE",
+          "tool": "hydra",
+          "source_ip": "10.210.0.3",
+          "baseline_reachable": true,
+          "predicted_labels": {
+            "PORTSCAN": 12
+          },
+          "emitted_flows": 12,
+          "observation_seconds": 10,
+          "mitigation_latency_seconds": 3.665196,
+          "packet_drop_verified": true,
+          "manual_unblock_recovered": true,
+          "classification_match": true,
+          "status": "mitigated",
+          "enforced_label": "BRUTE_FORCE",
+          "detection_source": "rule",
+          "decision_reason": "rule:auth_burst"
+        },
+        "DOS": {
+          "vector": "DOS",
+          "tool": "curl-concurrent",
+          "source_ip": "10.210.0.4",
+          "baseline_reachable": true,
+          "predicted_labels": {
+            "BENIGN": 47,
+            "PORTSCAN": 1
+          },
+          "emitted_flows": 48,
+          "observation_seconds": 10,
+          "mitigation_latency_seconds": 1.358007,
+          "packet_drop_verified": true,
+          "manual_unblock_recovered": true,
+          "classification_match": true,
+          "status": "mitigated",
+          "enforced_label": "DOS",
+          "detection_source": "rule",
+          "decision_reason": "rule:service_flood"
+        }
+      },
+      "benign_exposure": {
+        "requests_attempted": 27,
+        "requests_succeeded": 27,
+        "false_blocked_ips": []
+      }
+    },
+    {
+      "trial": 5,
+      "scenarios": {
+        "PORTSCAN": {
+          "vector": "PORTSCAN",
+          "tool": "python-tcp-connect",
+          "source_ip": "10.210.0.2",
+          "baseline_reachable": true,
+          "predicted_labels": {
+            "PORTSCAN": 14
+          },
+          "emitted_flows": 14,
+          "observation_seconds": 10,
+          "mitigation_latency_seconds": 0.592594,
+          "packet_drop_verified": true,
+          "manual_unblock_recovered": true,
+          "classification_match": true,
+          "status": "mitigated",
+          "enforced_label": "PORTSCAN",
+          "detection_source": "model",
+          "decision_reason": "repeated_high_score_flows"
+        },
+        "BRUTE_FORCE": {
+          "vector": "BRUTE_FORCE",
+          "tool": "hydra",
+          "source_ip": "10.210.0.3",
+          "baseline_reachable": true,
+          "predicted_labels": {
+            "PORTSCAN": 12
+          },
+          "emitted_flows": 12,
+          "observation_seconds": 10,
+          "mitigation_latency_seconds": 3.680486,
+          "packet_drop_verified": true,
+          "manual_unblock_recovered": true,
+          "classification_match": true,
+          "status": "mitigated",
+          "enforced_label": "BRUTE_FORCE",
+          "detection_source": "rule",
+          "decision_reason": "rule:auth_burst"
+        },
+        "DOS": {
+          "vector": "DOS",
+          "tool": "curl-concurrent",
+          "source_ip": "10.210.0.4",
+          "baseline_reachable": true,
+          "predicted_labels": {
+            "PORTSCAN": 6,
+            "BENIGN": 42
+          },
+          "emitted_flows": 48,
+          "observation_seconds": 10,
+          "mitigation_latency_seconds": 1.351968,
+          "packet_drop_verified": true,
+          "manual_unblock_recovered": true,
+          "classification_match": true,
+          "status": "mitigated",
+          "enforced_label": "DOS",
+          "detection_source": "rule",
+          "decision_reason": "rule:service_flood"
+        }
+      },
+      "benign_exposure": {
+        "requests_attempted": 27,
+        "requests_succeeded": 27,
+        "false_blocked_ips": []
+      }
+    }
+  ],
+  "summary": {
+    "by_vector": {
+      "PORTSCAN": {
+        "tool": "python-tcp-connect",
+        "trials": 5,
+        "mitigated": 5,
+        "mitigation_rate": 1.0,
+        "detection_sources": {
+          "model": 5
+        },
+        "latency_seconds": {
+          "count": 5,
+          "min": 0.554704,
+          "median": 0.588928,
+          "p95": 0.645163,
+          "max": 0.645163
+        }
+      },
+      "BRUTE_FORCE": {
+        "tool": "hydra",
+        "trials": 5,
+        "mitigated": 5,
+        "mitigation_rate": 1.0,
+        "detection_sources": {
+          "rule": 5
+        },
+        "latency_seconds": {
+          "count": 5,
+          "min": 3.665196,
+          "median": 3.70884,
+          "p95": 3.766143,
+          "max": 3.766143
+        }
+      },
+      "DOS": {
+        "tool": "curl-concurrent",
+        "trials": 5,
+        "mitigated": 5,
+        "mitigation_rate": 1.0,
+        "detection_sources": {
+          "rule": 5
+        },
+        "latency_seconds": {
+          "count": 5,
+          "min": 1.327352,
+          "median": 1.358007,
+          "p95": 1.372828,
+          "max": 1.372828
+        }
+      }
+    },
+    "benign_exposure": {
+      "benign_ips": [
+        "10.210.0.10",
+        "10.210.0.11",
+        "10.210.0.12"
+      ],
+      "source_trials": 15,
+      "false_blocked_source_trials": 0,
+      "false_block_rate": 0.0,
+      "requests_attempted": 136,
+      "requests_succeeded": 136
+    }
+  },
+  "recorded_at": "2026-11-26T15:01:42.073905+00:00",
+  "source_hashes": {
+    "scripts/netns_real_tools_benchmark.py": "81fd0a2a232ea318b6a69ed8e1736a77230651c4847283179a229328dfd458c6",
+    "scripts/netns_real_tools_benchmark.sh": "2366033154d831a1647c7cab2088a45992ed3233bf8d58c157dd2bba15cd57ff",
+    "ml_engine/models/unified_v1/inference_bundle.pkl": "5e8fcee635593d6917cf573284ac137797768f37db33bc3ae6501d7f9fe1f3d6"
+  },
+  "policy": {
+    "confidence": 0.9,
+    "min_flows": 3,
+    "window_seconds": 60,
+    "termination_grace": 0.1,
+    "burst_rules": true
+  },
+  "recovery": {
+    "sigkill_rollback_recovered": true,
+    "startup_db_reconciled": true,
+    "sigterm_exit_code": 0
+  }
+}
