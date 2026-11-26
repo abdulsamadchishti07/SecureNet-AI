@@ -95,3 +95,139 @@ see [Sprint 7](SPRINT_7.md) and the [FYP defense dossier](FYP_DEFENSE.md).
   ```
 - **Stale PID files:** `./scripts/demo_up.sh` automatically cleans up stale PID files if the recorded process is no longer alive, or instructs you to run `./scripts/demo_down.sh` if a demo process is still active.
 
+## 6. Repeatable live verification and examiner demonstration
+
+Run these commands from the repository root on Linux. Required utilities are
+`nft`, `ip`, `ping`, `nsenter`, `unshare`, `readlink`, `curl`, and `hydra`.
+`tcpdump` enables the optional packet recording below. The wrappers enter fresh
+network namespaces and the Python harnesses check the namespace and interfaces
+before generating traffic. Targets are fixed private lab services. Each run uses
+a temporary database and credentials and tears down its processes.
+
+Create a fresh results directory for each rehearsal so earlier evidence is retained.
+
+```bash
+lab_report_dir="reports/lab-check-$(date -u +%Y%m%dT%H%M%SZ)"
+mkdir -p "$lab_report_dir"
+
+./scripts/netns_real_tools_benchmark.sh \
+  --trials 5 --require-all-detected \
+  --output "$lab_report_dir/hybrid.json" \
+  --save-pcaps "$lab_report_dir/pcaps"
+
+./scripts/netns_virtual_rpi_gateway.sh \
+  --require-all-detected \
+  --output "$lab_report_dir/gateway.json"
+```
+
+The repeated benchmark exercises port scans, failed FTP logins, and concurrent
+HTTP traffic, with normal HTTP clients running alongside them. Read each scenario's
+raw predictions, decision source, packet-drop verification, and unblock result in
+the JSON. A passing summary requires all scenarios to be mitigated and zero
+observed benign false blocks. Check HTTP request success counts separately.
+Both labs also verify crash watchdog recovery, startup database reconciliation,
+and a clean sensor shutdown.
+
+The gateway demonstration routes traffic through three Linux network namespaces.
+
+```text
+Attack client and normal client -> SecureNet inline gateway -> Lab server
+                                  capture and forward hook
+```
+
+The gateway must be on the traffic path for its forwarding rule to affect the
+client-to-server connection. On a physical setup, place the sensor on the gateway
+or provide a capture feed, and place the enforcement device on the protected path.
+
+For an explicit check of model limitations, run one additional trial with burst
+rules disabled.
+
+```bash
+./scripts/netns_real_tools_benchmark.sh \
+  --trials 1 --no-burst-rules --require-all-detected \
+  --output "$lab_report_dir/model-only.json"
+```
+
+If an attack is missed or misclassified, strict acceptance returns exit 2 and the
+JSON records the gap. Infrastructure errors return exit 1. Preserve these outcomes
+in the demo evidence. Compare raw ML predictions with the hybrid run's rule reasons.
+
+For an examiner, show baseline access, then one scenario at a time, the decision
+and its source, verified traffic loss, continued normal access, and manual recovery.
+Finish with the watchdog recovery result and the full repeated-run summary.
+Packet recordings can be opened in Wireshark to inspect the first trial.
+The packet recording currently covers the first benchmark trial only.
+
+Workflow A provides the browser dashboard walkthrough using offline replay and
+writes demonstration events to the configured application database. These automated
+enforcement labs use their own private APIs and terminal reports. Section 7 provides
+the host-local browser connection and pauses for an interactive live presentation.
+
+Additional realism needs separate experiments covering low-rate or distributed
+activity, different protocols and server behavior, representative normal workloads,
+queue overflow, sustained throughput, and physical gateway hardware. Record misses,
+false blocks, packet loss, recovery, and resource use for each experiment.
+
+## 7. Interactive professor presentation
+
+Build the frontend if needed, then run the presentation from your own terminal.
+
+```bash
+npm --prefix frontend run build
+./scripts/demo_live.sh
+```
+
+Open `http://127.0.0.1:8011`. The terminal prints a private session directory under
+`runtime/live-demo-*`. Read its `login.txt` locally to sign in. Each presentation
+generates a random password and independent signing and sensor keys. The dashboard
+uses a temporary SQLite database for this demonstration.
+
+The presentation creates the inline gateway topology from section 6 and relays its
+HTTP and WebSocket connections to the host's loopback port through a private Unix
+socket. Normal HTTP requests run once per second throughout the session. All traffic
+generators retain the gateway lab's fixed targets and namespace checks.
+
+Use these terminal commands while projecting the dashboard.
+
+| Command | What to show |
+| --- | --- |
+| `status` | Current event totals, active blocks, normal TCP access, and the real nftables table. |
+| `scan` | A live port scan, a new alert, its ML source, and an active enforced block. |
+| `brute` | Failed FTP logins and the auth-burst rule. Inspect the raw ML label as well. |
+| `dos` | Bounded concurrent HTTP traffic and the service-flood rule. |
+| `recovery` | Sensor crash, watchdog recovery, startup reconciliation, and clean shutdown. This ends the session. |
+| `quit` | Clean teardown while retaining the session's evidence files. |
+
+After each scenario blocks its source, the terminal pauses. Open **Response** and
+show the attacker IP with mode `enforced`. Click **Request unblock**, open the
+**Unblocked** tab, and wait for acknowledgement. Then press Enter in the terminal.
+The lab verifies restored traffic. Pressing Enter without using the UI asks the lab
+to request unblock through its API. Blocks expire after 15 minutes, and the
+presentation namespaces have a one-hour lifetime.
+
+Use a second terminal to show evidence as it arrives. Substitute the directory
+printed by the presentation.
+
+```bash
+tail -f runtime/live-demo-SESSION/alerts.jsonl
+tail -f runtime/live-demo-SESSION/normal-traffic.jsonl
+tail -f runtime/live-demo-SESSION/notifications.jsonl
+```
+
+Run each `tail` separately or in separate terminal panes. The first file contains
+real model events, response decisions, firewall actions, and lifecycle records.
+The second records successful or failed normal HTTP probes. The third is written
+by a local webhook receiver after the notifier makes an actual HTTP delivery.
+Notification cooldown and quota limits apply, including the 10-minute per-IP
+cooldown. A local receipt demonstrates the webhook path. External email or remote
+webhook receipt needs a separately configured receiver.
+
+The session directory retains `lab.sqlite3`, the durable outbox, raw audit records,
+notification receipts, checks, and scenario results after teardown. Reload the
+dashboard during the presentation to show persisted events. Use screenshots from
+the rehearsal as a fallback, with their recorded session identified.
+
+If port 8011 is occupied, choose another loopback port with
+`./scripts/demo_live.sh --port 8012`. Ctrl+C requests teardown. Before presenting,
+rehearse `scan`, `brute`, `dos`, and `recovery` once and inspect every result.
+

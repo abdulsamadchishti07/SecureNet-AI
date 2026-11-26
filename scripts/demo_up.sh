@@ -14,7 +14,7 @@ Usage: ./scripts/demo_up.sh [OPTIONS]
 Options:
   --mode MODE             dry-run (default), live-dry-run, or enforced
   -r, --pcap PATH         PCAP file for offline replay (dry-run or enforced)
-  -i, --iface IFACE       Live capture interface (live-dry-run or enforced)
+  -i, --iface IFACE       Live capture interface (defaults to active route in live-dry-run)
   --protect CIDR          Protected IPv4/CIDR (repeatable; forwarded to sniffer)
   --helper-socket PATH    Helper Unix socket for enforced mode (default runtime/fw_helper.sock)
   --allow-unprotected-lab Explicit netns/lab bypass for --protect in enforced mode
@@ -31,8 +31,8 @@ PCAP_FILE="${PCAP_FILE:-}"
 IFACE=""
 HELPER_SOCKET="${HELPER_SOCKET:-runtime/fw_helper.sock}"
 LINGER_SECONDS="${LINGER_SECONDS:-300}"
-ALERT_LOG="${ALERT_LOG:-runtime/demo_alerts.jsonl}"
-OUTBOX_PATH="${OUTBOX_PATH:-runtime/demo_alerts.outbox.sqlite3}"
+ALERT_LOG="${ALERT_LOG:-}"
+OUTBOX_PATH="${OUTBOX_PATH:-}"
 ALLOW_UNPROTECTED_LAB=0
 PROTECT_CIDRS=""
 API_PID_FILE="runtime/demo_api.pid"
@@ -80,7 +80,10 @@ case "$MODE" in
 esac
 
 if [ "$MODE" = "live-dry-run" ]; then
-    [ -n "$IFACE" ] || { echo "--mode live-dry-run requires -i/--iface" >&2; exit 2; }
+    if [ -z "$IFACE" ] || [ "$IFACE" = "auto" ]; then
+        IFACE="$(ip -o -4 route show to default 2>/dev/null | awk '{print $5; exit}')"
+    fi
+    [ -n "$IFACE" ] || { echo "--mode live-dry-run requires -i/--iface (no default IPv4 route found)" >&2; exit 2; }
     [ -z "$PCAP_FILE" ] || { echo "--mode live-dry-run cannot be combined with -r/--pcap" >&2; exit 2; }
 elif [ "$MODE" = "dry-run" ]; then
     [ -z "$IFACE" ] || { echo "--mode dry-run cannot be combined with -i/--iface (use --mode live-dry-run)" >&2; exit 2; }
@@ -103,6 +106,20 @@ else
     fi
 fi
 
+# Keep live-capture logs/outbox separate so sudo capture never leaves root locks over dry-run files.
+if [ -n "$IFACE" ]; then
+    ALERT_LOG="${ALERT_LOG:-runtime/live_alerts.jsonl}"
+    OUTBOX_PATH="${OUTBOX_PATH:-runtime/live_alerts.outbox.sqlite3}"
+else
+    ALERT_LOG="${ALERT_LOG:-runtime/demo_alerts.jsonl}"
+    OUTBOX_PATH="${OUTBOX_PATH:-runtime/demo_alerts.outbox.sqlite3}"
+fi
+
+pid_alive() {
+    state="$(ps -p "$1" -o stat= 2>/dev/null | tr -d '[:space:]')"
+    [ -n "$state" ] && case "$state" in Z*|z*) return 1 ;; esac
+}
+
 if [ "$API_PORT" = "8000" ] && [ "${ALLOW_PORT_8000:-0}" != "1" ]; then
     echo "Refusing port 8000 by default to preserve unrelated local services. Use API_PORT=8010." >&2
     exit 1
@@ -119,7 +136,7 @@ chmod 600 "$SENSOR_CRED_FILE" 2>/dev/null || true
 for pid_file in "$API_PID_FILE" "$SENSOR_PID_FILE"; do
     if [ -f "$pid_file" ]; then
         old_pid="$(cat "$pid_file" 2>/dev/null || true)"
-        if [ -n "$old_pid" ] && kill -0 "$old_pid" 2>/dev/null; then
+        if [ -n "$old_pid" ] && pid_alive "$old_pid"; then
             echo "Process $old_pid from $pid_file is already running. Run ./scripts/demo_down.sh first." >&2
             exit 1
         fi
@@ -192,7 +209,9 @@ set -- --predict --respond --response-min-flows 3 \
     --outbox "$OUTBOX_PATH"
 
 if [ -n "$IFACE" ]; then
-    set -- "$@" -i "$IFACE"
+    set -- "$@" -i "$IFACE" \
+        --termination-grace "${TERMINATION_GRACE:-1.0}" \
+        -f "${CAPTURE_FILTER:-ip and not (host 127.0.0.1 and port ${API_PORT})}"
 else
     set -- "$@" -r "$PCAP_FILE" --linger-seconds "$LINGER_SECONDS"
 fi
@@ -208,6 +227,24 @@ for cidr in $PROTECT_CIDRS; do
     set -- "$@" --protect "$cidr"
 done
 
+USE_SUDO=0
+if [ -n "$IFACE" ] && ! .venv/bin/python -c "import socket; s = socket.socket(socket.AF_PACKET, socket.SOCK_RAW, 0); s.close()" >/dev/null 2>&1; then
+    if sudo -n true 2>/dev/null; then
+        USE_SUDO=1
+    elif [ -t 0 ]; then
+        echo "Live capture on $IFACE requires raw-socket privileges; prompting via sudo..." >&2
+        if ! sudo -v; then
+            cleanup_on_failure
+            exit 1
+        fi
+        USE_SUDO=1
+    else
+        echo "Live capture on $IFACE requires CAP_NET_RAW. Run in your terminal: ./scripts/demo_up.sh --mode $MODE -i $IFACE" >&2
+        cleanup_on_failure
+        exit 1
+    fi
+fi
+
 : >runtime/demo_sensor.log
 : >runtime/demo_sensor_stdout.log
 
@@ -219,8 +256,13 @@ done
         *) . "./$SENSOR_CRED_FILE" ;;
     esac
     set +a
-    exec .venv/bin/python -m sniffer.main "$@" \
-        >runtime/demo_sensor_stdout.log 2>runtime/demo_sensor.log
+    if [ "$USE_SUDO" -eq 1 ]; then
+        exec sudo -n --preserve-env=SENSOR_API_TOKEN,SENSOR_ID "$ROOT/.venv/bin/python" -m sniffer.main "$@" \
+            >runtime/demo_sensor_stdout.log 2>runtime/demo_sensor.log
+    else
+        exec .venv/bin/python -m sniffer.main "$@" \
+            >runtime/demo_sensor_stdout.log 2>runtime/demo_sensor.log
+    fi
 ) &
 sensor_pid=$!
 echo "$sensor_pid" >"$SENSOR_PID_FILE"
@@ -230,7 +272,7 @@ attempt=0
 sensor_ready=0
 while [ "$attempt" -lt 40 ]; do
     attempt=$((attempt + 1))
-    if ! kill -0 "$sensor_pid" 2>/dev/null; then
+    if ! pid_alive "$sensor_pid"; then
         rc=0
         wait "$sensor_pid" || rc=$?
         if [ -z "$IFACE" ] && [ "$LINGER_SECONDS" = "0" ] && [ "$rc" -eq 0 ] \
@@ -264,12 +306,16 @@ done
 if [ "$sensor_ready" -ne 1 ]; then
     echo "Sensor did not become ready within 10s. Last log lines:" >&2
     tail -n 20 runtime/demo_sensor.log >&2 || true
-    kill -TERM "$sensor_pid" 2>/dev/null || true
+    kill -TERM "$sensor_pid" 2>/dev/null || sudo -n kill -TERM "$sensor_pid" 2>/dev/null || true
     wait "$sensor_pid" 2>/dev/null || true
     cleanup_on_failure
     exit 1
 fi
 
-echo "Started $MODE sensor (PID $sensor_pid)"
+if [ -n "$IFACE" ]; then
+    echo "Started $MODE sensor on $IFACE (PID $sensor_pid)"
+else
+    echo "Started $MODE sensor (PID $sensor_pid)"
+fi
 echo "Dashboard: http://${API_HOST}:${API_PORT}"
 echo "Stop with: ./scripts/demo_down.sh"
