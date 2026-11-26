@@ -11,6 +11,7 @@
 - [Sprint 5 privilege-separated nftables enforcement and reconciliation](SPRINT_5.md)
 - [Sprint 6 runtime hardening, campaign-disjoint ablation and ground-truth calibration](SPRINT_6.md)
 - [Sprint 7 live multi-attack lab and bounded notifications](SPRINT_7.md)
+- [Sprint 9 hybrid visibility, real-tool benchmark and non-LRO ML study](SPRINT_9.md)
 - [FYP defense dossier, metrics and live demonstration](FYP_DEFENSE.md)
 - [FYP presentation slide source](FYP_SLIDES.md)
 - [Demonstration runbook (dry-run SOC demo and isolated netns lab)](DEMO_RUNBOOK.md)

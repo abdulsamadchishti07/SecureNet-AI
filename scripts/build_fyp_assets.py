@@ -96,8 +96,51 @@ def main(argv=None):
     ax.text(0.1, 0.4, "Default: dry_run. Enforcement needs explicit --enforce. Only the helper changes rules.\nNotifications default off; separate thread, 600s/IP cooldown, at most 30 logical alert attempts/hour.", fontsize=11)
     save(fig, "architecture")
 
+    sources = [metric_path, live_path]
+    real_tools_path = ROOT / "reports/sprint9/real_tools_benchmark.json"
+    if real_tools_path.exists():
+        real = json.loads(real_tools_path.read_text())
+        by_vector = real.get("summary", {}).get("by_vector", {})
+        if by_vector:
+            sources.append(real_tools_path)
+            vectors = list(by_vector)
+            fig, ax = plt.subplots(figsize=(11, 4.2))
+            max_lat = max((v["latency_seconds"]["max"] or 1.0) for v in by_vector.values())
+            for i, vec in enumerate(vectors):
+                entry = by_vector[vec]
+                lat = entry["latency_seconds"]
+                med = lat["median"] or 0.0
+                lo = max(0.0, med - (lat["min"] or med))
+                hi = max(0.0, (lat["max"] or med) - med)
+                color = "#059669" if entry["mitigated"] == entry["trials"] else "#d97706"
+                ax.barh(i, med, xerr=[[lo], [hi]], color=color, height=0.42, capsize=4, error_kw={"ecolor": "#334155"})
+                src_str = ", ".join(f"{k}:{v}" for k, v in entry["detection_sources"].items())
+                ax.text(
+                    (lat["max"] or med) + 0.12,
+                    i,
+                    f"{med:.2f}s median ({entry['mitigated']}/{entry['trials']}, {entry['tool']}, {src_str})",
+                    va="center",
+                    fontsize=9.5,
+                )
+            ax.set_yticks(range(len(vectors)), vectors)
+            ax.invert_yaxis()
+            ax.set_xlim(0, max_lat + 2.8)
+            ax.set_xlabel("Onset-to-confirmed-drop latency in seconds (bar = median, whiskers = [min, max])")
+            ax.set_title(f"Real-tool isolated benchmark • {real['trials_requested']} repeated trials", loc="left", weight="bold")
+            ax.spines[["top", "right"]].set_visible(False)
+            ben = real["summary"]["benign_exposure"]
+            fig.text(
+                0.125, -0.05,
+                f"Concurrent benign clients ({len(ben['benign_ips'])} IPs): "
+                f"{ben['false_blocked_source_trials']}/{ben['source_trials']} false blocks "
+                f"({ben['requests_succeeded']}/{ben['requests_attempted']} HTTP requests OK).",
+                fontsize=9,
+            )
+            save(fig, "real_tools_benchmark")
+
+    sources.append(Path(__file__).resolve())
     manifest = {"sources": {str(path.relative_to(ROOT)): hashlib.sha256(path.read_bytes()).hexdigest()
-                            for path in (metric_path, live_path, Path(__file__).resolve())},
+                            for path in sources},
                 "assets": {path.name: hashlib.sha256(path.read_bytes()).hexdigest() for path in outputs},
                 "scope": "Figures from saved reports; no model training or metric recomputation"}
     (args.output_dir / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")

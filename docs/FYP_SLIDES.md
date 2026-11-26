@@ -92,11 +92,21 @@ Strict acceptance passes (`status: ok`, exit 0): `PORTSCAN` via ML (`0.61s`), `B
 
 ---
 
+# Real-tool repeated benchmark (Sprint 9)
+
+![Real-tool 5-trial benchmark](assets/fyp/real_tools_benchmark.svg)
+
+- **5 trials (`0.90 / 3 / 60s` defaults):** `PORTSCAN` (`0.69s` med, `model`), `hydra` `BRUTE_FORCE` (`3.84s` med, `rule:auth_burst`), `curl` `DOS` (`1.50s` med, `rule:service_flood`) — **15/15 mitigated**.
+- **Concurrent benign exposure (3 IPs):** **0 / 15** false blocks (`140 / 140` HTTP requests OK).
+- **Non-LRO ML ablation (`lro_ablation`):** MTU-clipping (`1500 B`) keeps `99.84%` CIC `DOS` recall, yet single-flow CIC models still miss `curl` DoS (`49–50 BENIGN`).
+
+---
+
 # Demonstration
 
-1. Run `./scripts/netns_multi_attack_lab.sh` for private live enforcement evidence.
-2. Read scan success, missed vectors, manual unblock and recovery results.
-3. Use the separate dry-run React demo for inspection/provenance/unblock workflow.
+1. Run `./scripts/netns_multi_attack_lab.sh` or `./scripts/netns_real_tools_benchmark.sh` for private live enforcement evidence.
+2. Review baseline reachability, `model` vs `rule` mitigation latencies, concurrent benign `0` false blocks, manual unblock, and crash recovery.
+3. Use the separate dry-run React demo for `RULE · <THREAT>` + `ML: <label>` inspection, provenance, and acknowledged unblock.
 4. Preview a clearly marked notification; show local receiver tests.
 
 Full commands, prerequisites and expected results: `docs/FYP_DEFENSE.md`.

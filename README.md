@@ -14,9 +14,11 @@ detection and sniffer feature parity remain unvalidated. Read the
 [validity review and revised priorities](<docs/ML Engine/VALIDITY_REVIEW.md>) before
 using headline scores or proceeding toward deployment.
 
-Network intrusion detection and response final-year project. The current working
-components include unified and historical weekday flow classifiers; live capture
-and response are still under development. See `AGENTS.md` for the implementation roadmap.
+Network intrusion detection and response final-year project combining the unified seven-class
+flow classifier, live Scapy capture with 20-feature extraction, bounded cross-flow burst rules,
+an authenticated FastAPI + PostgreSQL + React SOC dashboard, optional SMTP/webhook notifications,
+and privilege-separated `nftables` enforcement in isolated `netns` labs. See `AGENTS.md` and
+[the Sprint 9 summary](docs/SPRINT_9.md) for current scope and verified evidence.
 
 Detailed ML methodology, weekday results and limitations are in
 [the ML engine documentation](<docs/ML Engine/ML_ENGINE.md>).
@@ -73,8 +75,10 @@ validates ingestion and handles duplicate delivery idempotently. Sensor delivery
 uses a durable outbox, and unblock requests wait for sensor acknowledgement.
 Existing databases require the explicit migration and credential setup in the
 [backend guide](docs/BACKEND.md). It also covers local setup, browser WebSocket
-tickets, retry/dead-letter handling and remaining limits. Firewall actions remain
-simulated.
+tickets, retry/dead-letter handling, optional bounded SMTP/webhook notifications, and
+remaining limits. Dry-run simulation remains the default; real kernel `nftables` blocking
+requires `--enforce` with [`backend/fw_helper.py`](backend/fw_helper.py) (see
+[Sprint 5](docs/SPRINT_5.md), [Sprint 7](docs/SPRINT_7.md), and [Sprint 9](docs/SPRINT_9.md)).
 
 ## SOC dashboard
 

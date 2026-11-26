@@ -16,7 +16,9 @@ present both the hybrid live results and the ML domain-shift findings honestly.
 | [Validity review](<ML Engine/VALIDITY_REVIEW.md>) | Endpoint overlap and label/data limitations | Original PCAP exporter parity |
 | [Synthetic endpoint-disjoint ablation](../reports/ablation/campaign_disjoint/port_ablation.json) | Port removal sensitivity in lab-trained classifiers | Generalization of the serving CIC model |
 | [Held-out policy replay](../reports/response/lab_heldout_eval.json) | Four of six attack sources obtain candidates; both DoS sources missed | Kernel action or exact live latency |
-| [Live socket lab](../reports/sprint7/multi_attack_lab.json) | Actual model decisions, drops, unblock and crash recovery | Full multi-vector recall or a mitigation SLA |
+| [Live socket lab](../reports/sprint7/multi_attack_lab.json) | Actual model decisions, rule mitigation, drops, unblock and crash recovery | Population false-block SLA |
+| [Real-tool repeated benchmark](../reports/sprint9/real_tools_benchmark.json) | 5-trial `hydra` FTP + `curl` HTTP + TCP scan mitigation (`15/15`) and `0/15` concurrent benign false blocks | Unlimited persistent-socket brute force (`max_login_fails` needed) |
+| [Non-LRO ML ablation](../reports/sprint9/README.md) | MTU clipping/removal preserves CIC-IDS2017 DoS recall but not single-flow `curl` DoS recall | New custom-capture retraining |
 | [Sprint 7 verification](../reports/sprint7/verification.json) | Executed software and browser checks | Real-world prevention validity |
 
 ## Slide sequence and speaking notes
@@ -90,6 +92,9 @@ cross-flow burst rules (`rule:auth_burst` >= 10 short auth TCP flows/10s;
 | DOS | 34 BENIGN flows | Rule (`rule:service_flood`); TCP + ICMP drop, exact-ID unblock | 3.480821s |
 
 ![Live results including model and rule sources](assets/fyp/live_mitigation.svg)
+![Repeated real-tool benchmark across 5 trials](assets/fyp/real_tools_benchmark.svg)
+
+Sprint 9 extended the isolated `netns` evaluation to **5 repeated trials** using `/usr/bin/hydra` (vs RFC-959 FTP enforcing `max_login_fails=3`), concurrent `/usr/bin/curl` HTTP flood workers, TCP connect scans, and **3 concurrent benign client IPs** under the serving default thresholds (`0.90 / 3 / 60s`): `PORTSCAN` `5/5` mitigated (`0.689590s` median, `model`), `BRUTE_FORCE` `5/5` (`3.835066s` median, `rule:auth_burst`), `DOS` `5/5` (`1.495284s` median, `rule:service_flood`), with **`0 / 15` benign false blocks** (`140 / 140` HTTP requests OK). Exploratory `ml_engine.lro_ablation` additionally confirmed that clipping or removing LRO packet-size features retains `>99.81%` CIC-IDS2017 `DOS` recall while still predicting `49–50 BENIGN` on 1500-MTU `curl` DoS flows, proving domain shift extends beyond LRO coalescing alone.
 
 The latency includes probe timeout and polling, so it is an observed upper bound,
 not a precise nftables installation timestamp. Strict acceptance (`--require-all-detected`)
@@ -130,10 +135,7 @@ or 2 if any vector is missed or misclassified.
 ./scripts/netns_multi_attack_lab.sh --output runtime/defense-live.json
 ```
 
-Narrate the baseline, scan drop, manual unblock, missed vectors and independent
-watchdog recovery. This API exists only in its private namespace; it is not the
-host dashboard API. Show the final JSON instead of implying the host dashboard
-is attached to it. The script removes temporary state automatically.
+Narrate baseline reachability, `model` (`PORTSCAN`) vs `rule` (`BRUTE_FORCE`/`DOS`) mitigation, kernel drop confirmation, manual exact-UUID unblock, and `SIGKILL` lease-watchdog recovery (or run `./scripts/netns_real_tools_benchmark.sh --trials 1 --output runtime/realtools-live.json` to show live `hydra`/`curl` + concurrent benign clients). This API exists only in its private namespace; it is not the host dashboard API. Show the final JSON instead of implying the host dashboard is attached to it. The script removes temporary state automatically.
 
 ### 3. Show the React operator workflow separately
 

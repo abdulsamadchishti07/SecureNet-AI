@@ -1,6 +1,51 @@
 # SecureNet AI — Agent Handoff
 
-Last updated: 2026-11-19 (Asia/Karachi).
+Last updated: 2026-11-26 (Asia/Karachi).
+
+## Sprint 9 hybrid visibility, real-tool benchmark & non-LRO ML study — 2026-11-26
+
+- Implemented zero-migration hybrid detection visibility across backend, UI, and CLI:
+  1. `backend/schemas.py`, `backend/service.py`, `backend/main.py`: exported canonical
+     `RULE_REASON_THREAT` and added SQL `CASE` expressions deriving rule-promoted threats
+     from existing columns without altering `Alert` schema or overwriting raw `Alert.label`.
+     `/api/stats` counts rule-promoted threats under `total_attacks`, `threat_distribution`,
+     and `rule_promoted_attacks`; `/api/analytics` includes them in `attack_flows` and
+     `top_sources`; `/api/alerts` + WebSocket `detection` messages include `detection_source`
+     (`"model"` | `"rule"`) and `decision_threat`, and `GET /api/alerts` supports `label`
+     matching on both raw and rule threats plus `?detection_source=model|rule`.
+  2. `frontend/src/{types.ts,App.tsx}`: displays `RULE · <THREAT>` badges paired with
+     muted `ML: <label>`, fixes the Live Alerts Feed `Threats only` toggle for rule
+     promotions, and surfaces `Detection source` + `Rule threat` in `EventDialog`.
+     Rebuilt `frontend/dist/`.
+  3. `sniffer/main.py`: added `--no-burst-rules`, `--auth-burst-flows`,
+     `--flood-burst-flows`, and `--burst-window` forwarding into `ResponsePolicy`.
+- Added 5-trial real-tool isolated `netns` benchmark with concurrent benign clients
+  (`scripts/netns_real_tools_benchmark.{sh,py}` -> `reports/sprint9/real_tools_benchmark.json`):
+  under serving defaults (`0.90 / 3 / 60s`), achieved `status: "ok"` (`15/15` mitigated:
+  `PORTSCAN` `5/5` via `model`, median `0.689590s`; `BRUTE_FORCE` `hydra` vs RFC-959 FTP
+  `max_login_fails=3` `5/5` via `rule:auth_burst`, median `3.835066s`; `DOS`
+  `curl-concurrent` `5/5` via `rule:service_flood`, median `1.495284s`) with
+  `0 / 15` benign false blocks (`140/140` concurrent HTTP requests succeeded), plus
+  `SIGKILL` watchdog rollback, startup DB reconcile, and `SIGTERM` exit `0`.
+  Also verified that persistent unlimited-retry `hydra` sockets stay at 4 pipelined
+  flows (documented; `sniffer/rules.py` left untouched to preserve `0/371,621` Monday
+  benign triggers) and `0.50 / 2` exploratory thresholds allowed `curl` borderline `0.51`
+  `PORTSCAN` scores to beat `rule:service_flood` in 1/5 trials.
+- Added exploratory non-LRO ML generalization ablation (`ml_engine/lro_ablation.py` ->
+  `reports/sprint9/{lro_generalization.json,README.md}`): comparing `baseline_20`,
+  `mtu_clipped_20` (`<= 1500 B`), and `no_packet_size_stats_17` on seeded 50k training
+  rows and full frozen test split (`416,290` flows) + live `real_tools_trial1.pcap`. All
+  regimes retain `>99.81%` CIC `DOS` recall yet classify 1500-MTU `curl` DoS flows as
+  `49–50 BENIGN`, proving domain shift extends beyond LRO coalescing alone. Serving
+  `unified_v1` bundle and `manifest.json` remain completely untouched.
+- Added `real_tools_benchmark.{svg,pdf,png}` in `scripts/build_fyp_assets.py` (12 FYP assets),
+  created `docs/SPRINT_9.md`, and updated `README.md`, `Claude.md`, `docs/{README,FYP_DEFENSE,FYP_SLIDES}.md`.
+- Verification after final code/asset/doc edits: frontend `typecheck` + `format:check` +
+  `build` passed; `py_compile backend/fw_helper.py` + `sh -n scripts/*.sh` passed;
+  installed-model SHA-256 check passed (`1 passed`); `./scripts/netns_multi_attack_lab.sh --require-all-detected`
+  passed (`exit 0`, `status: ok`); `.venv/bin/python -m pytest tests/ -q` passed (`484 passed, 1 skipped`,
+  `101.79s`); `.venv/bin/python -m pytest browser_tests/ -q` passed (`11 passed`, `44.32s`);
+  `git diff --check` clean. No commits, pushes, host firewall changes, or configured DB writes.
 
 ## Sprint 8 live capture, inference speed & hybrid burst mitigation — 2026-11-19
 
