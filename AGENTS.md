@@ -40,6 +40,12 @@ Last updated: 2026-11-26 (Asia/Karachi).
   `unified_v1` bundle and `manifest.json` remain completely untouched.
 - Added `real_tools_benchmark.{svg,pdf,png}` in `scripts/build_fyp_assets.py` (12 FYP assets),
   created `docs/SPRINT_9.md`, and updated `README.md`, `Claude.md`, `docs/{README,FYP_DEFENSE,FYP_SLIDES}.md`.
+- Added 3-namespace Virtual Raspberry Pi inline gateway (`scripts/netns_virtual_rpi_gateway.{sh,py}`
+  + `--hook input|forward|both` in `backend/fw_helper.py` -> `reports/sprint9/virtual_rpi_gateway.json`):
+  mirrors `client (192.168.10.0/24)` -> `gateway eth-lan/eth-wan (ip_forward=1)` ->
+  `victim (10.220.0.10)` with `nftables hook forward`, mitigating forwarded `PORTSCAN`
+  (`0.688833s`, `model`), `hydra` `BRUTE_FORCE` (`3.931552s`, `rule:auth_burst`), and
+  `curl` `DOS` (`1.539342s`, `rule:service_flood`) while benign `192.168.10.10` remains reachable.
 - Verification after final code/asset/doc edits: frontend `typecheck` + `format:check` +
   `build` passed; `py_compile backend/fw_helper.py` + `sh -n scripts/*.sh` passed;
   installed-model SHA-256 check passed (`1 passed`); `./scripts/netns_multi_attack_lab.sh --require-all-detected`

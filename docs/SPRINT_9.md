@@ -54,8 +54,25 @@ This proves CIC-IDS2017 DoS domain shift extends beyond LRO super-packets (`5,79
 
 ---
 
+## Chunk 9.4 — Virtual Raspberry Pi 3-Namespace Inline Gateway (`hook forward`)
+
+Because physical Raspberry Pi hardware is unavailable, [`scripts/netns_virtual_rpi_gateway.sh`](../scripts/netns_virtual_rpi_gateway.sh) and [`scripts/netns_virtual_rpi_gateway.py`](../scripts/netns_virtual_rpi_gateway.py) build a 3-namespace routed inline topology mirroring a physical Raspberry Pi sitting between LAN hosts and an upstream server/router:
+
+```text
+[client netns: 192.168.10.0/24] ---> eth-lan (192.168.10.1) [gateway netns / Virtual RPi] eth-wan (10.220.0.1) ---> [victim netns: 10.220.0.10]
+```
+
+- [`backend/fw_helper.py`](../backend/fw_helper.py) adds `--hook input|forward|both` (default `input`), enabling `chain forward { type filter hook forward priority filter; policy accept; ip saddr @blocked_ips drop; }` inside `table ip securenet`.
+- Running `./scripts/netns_virtual_rpi_gateway.sh --require-all-detected` verified (`reports/sprint9/virtual_rpi_gateway.json`, `status: "ok"`):
+  - `PORTSCAN` (`192.168.10.20`): `0.688833s` (`model`, forwarded drop + benign `192.168.10.10` unaffected + manual unblock recovery)
+  - `BRUTE_FORCE` (`hydra`, `192.168.10.21`): `3.931552s` (`rule:auth_burst`)
+  - `DOS` (`curl`, `192.168.10.22`): `1.539342s` (`rule:service_flood`)
+  - `SIGKILL` lease-watchdog rollback, startup DB reconciliation, and `SIGTERM` exit `0` across routed gateway interfaces.
+
+---
+
 ## Remaining External / Hardware Gates
 
 1. Original CIC-IDS2017 `.pcap` files + pinned reference CSVs for CICFlowMeter parity (`scripts/evaluate_pcap_parity.py`).
 2. Configured external SMTP / webhook delivery receipt (`backend.manage test-alert-notification --send`).
-3. Edge hardware / 3-machine gateway deployment (`hook forward` on Raspberry Pi 4 or bridge/router VM).
+3. Physical ARM64 Raspberry Pi 4 / wired NIC hardware deployment (software `hook forward` inline routing is now verified virtually in 3 `netns`).
