@@ -86,6 +86,10 @@ class EventIn(WireModel):
 
 
 RULE_THREATS = frozenset({"PORTSCAN", "BRUTE_FORCE", "DOS"})
+RULE_REASON_THREAT = {
+    "rule:auth_burst": "BRUTE_FORCE",
+    "rule:service_flood": "DOS",
+}
 
 
 class DecisionIn(WireModel):

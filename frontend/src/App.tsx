@@ -59,6 +59,10 @@ const navigation = [
 ] as const;
 const isClass = (value: string) =>
   (CLASSES as readonly string[]).includes(value);
+const effectiveLabel = (event: Detection) =>
+  event.decision_threat || event.label;
+const isThreatEvent = (event: Detection) =>
+  Boolean(event.decision_threat) || event.label !== "BENIGN";
 function useDialog(open: boolean) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
@@ -604,11 +608,20 @@ function Alerts({
                 <tr key={event.event_id}>
                   <td className="mono nowrap">{utc(event.observed_at)}</td>
                   <td>
-                    <Badge
-                      tone={event.label === "BENIGN" ? "success" : "danger"}
-                    >
-                      {event.label}
-                    </Badge>
+                    {event.decision_threat ? (
+                      <>
+                        <Badge tone="danger">
+                          RULE · {event.decision_threat}
+                        </Badge>
+                        <span className="subline mono">ML: {event.label}</span>
+                      </>
+                    ) : (
+                      <Badge
+                        tone={event.label === "BENIGN" ? "success" : "danger"}
+                      >
+                        {event.label}
+                      </Badge>
+                    )}
                   </td>
                   <td className="endpoint-cell mono">
                     {event.src_ip}:{event.src_port}
@@ -924,9 +937,7 @@ function LiveFeed({
   showAlerts: () => void;
 }) {
   const [threatsOnly, setThreatsOnly] = useState(false),
-    filtered = events.filter(
-      (event) => !threatsOnly || event.label !== "BENIGN",
-    );
+    filtered = events.filter((event) => !threatsOnly || isThreatEvent(event));
   return (
     <aside id="feed-panel" className="panel feed-panel">
       <div className="feed-header">
@@ -960,19 +971,22 @@ function LiveFeed({
             <button
               key={event.event_id}
               className="feed-item"
-              aria-label={`Inspect ${event.label} event from ${event.src_ip}`}
+              aria-label={`Inspect ${effectiveLabel(event)} event from ${event.src_ip}`}
               onClick={() => inspect(event)}
             >
               <div className="feed-item-title">
                 <span
-                  className={`legend-dot class-${isClass(event.label) ? event.label : "OTHER"}`}
+                  className={`legend-dot class-${isClass(effectiveLabel(event)) ? effectiveLabel(event) : "OTHER"}`}
                 />
                 <span>
-                  {event.label} from {event.src_ip}
+                  {event.decision_threat
+                    ? `RULE · ${event.decision_threat}`
+                    : event.label}{" "}
+                  from {event.src_ip}
                 </span>
               </div>
               <div className="feed-item-meta">
-                <Badge tone={event.label === "BENIGN" ? "success" : "danger"}>
+                <Badge tone={isThreatEvent(event) ? "danger" : "success"}>
                   {event.decision_action}
                 </Badge>
                 <span className="mono">{utc(event.observed_at).slice(11)}</span>
@@ -1023,6 +1037,11 @@ function EventDialog({
         "Model scope": event.model_scope,
         "Model run": event.model_run,
         "Model SHA-256": event.model_sha256,
+        "Detection source":
+          event.detection_source === "rule"
+            ? "Cross-flow burst rule"
+            : "ML flow classifier",
+        "Rule threat": event.decision_threat || "None",
         "Policy action": event.decision_action,
         "Policy reason": event.decision_reason,
       }

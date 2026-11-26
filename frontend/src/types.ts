@@ -47,6 +47,8 @@ export interface Detection {
   sensor_id: string | null;
   decision_action: string;
   decision_reason: string | null;
+  detection_source?: "model" | "rule";
+  decision_threat?: string | null;
 }
 export interface Block {
   id: number;
@@ -64,6 +66,7 @@ export interface Block {
 export interface Stats {
   total_events: number;
   total_attacks: number;
+  rule_promoted_attacks?: number;
   active_blocked_ips: number;
   active_simulated_blocks: number;
   pending_unblocks: number;

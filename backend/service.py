@@ -10,7 +10,7 @@ from sqlalchemy import case, func
 from sqlalchemy.exc import IntegrityError
 
 from backend.models import Alert, BlockedIP, FirewallEvent, ResponseCommand
-from backend.schemas import AlertIngest, FirewallActionIn, ReconcileIn
+from backend.schemas import AlertIngest, FirewallActionIn, ReconcileIn, RULE_REASON_THREAT
 
 
 class ConflictError(ValueError):
@@ -22,6 +22,21 @@ class MissingRecordError(ValueError):
 
 
 UNRESOLVED_BLOCK_STATUSES = ("ACTIVE", "EXPIRY_PENDING", "UNBLOCK_REQUESTED")
+
+
+def _is_rule_promoted_expr():
+    return (Alert.decision_action == "candidate") & Alert.decision_reason.like("rule:%")
+
+
+def _effective_label_expr():
+    # ponytail: derive rule threat in SQL instead of migrating Alert; add a column only if dynamic rules arrive.
+    return case(
+        *[(
+            (Alert.decision_action == "candidate") & (Alert.decision_reason == reason),
+            threat,
+        ) for reason, threat in RULE_REASON_THREAT.items()],
+        else_=Alert.label,
+    )
 
 
 def fingerprint(payload, sensor_id):
@@ -86,18 +101,25 @@ class AlertService:
             db.expire_all()
 
     @staticmethod
-    def list_alerts(db, skip=0, limit=50, label=None, min_confidence=None):
+    def list_alerts(db, skip=0, limit=50, label=None, min_confidence=None, detection_source=None):
         query = db.query(Alert)
         if label:
-            query = query.filter(Alert.label == label.upper())
+            target = label.upper()
+            query = query.filter((Alert.label == target) | (_effective_label_expr() == target))
         if min_confidence is not None:
             query = query.filter(Alert.confidence >= min_confidence)
+        if detection_source == "rule":
+            query = query.filter(_is_rule_promoted_expr())
+        elif detection_source == "model":
+            query = query.filter(~_is_rule_promoted_expr())
         return query.order_by(Alert.observed_at.desc(), Alert.id.desc()).offset(skip).limit(limit).all()
 
     @staticmethod
     def get_summary_stats(db):
         AlertService.expire_due(db)
-        counts = dict(db.query(Alert.label, func.count(Alert.id)).group_by(Alert.label).all())
+        effective = _effective_label_expr()
+        counts = dict(db.query(effective, func.count(Alert.id)).group_by(effective).all())
+        rule_promoted = db.query(func.count(Alert.id)).filter(_is_rule_promoted_expr()).scalar() or 0
         mode_counts = dict(
             db.query(BlockedIP.mode, func.count(BlockedIP.id))
             .filter(BlockedIP.status.in_(UNRESOLVED_BLOCK_STATUSES))
@@ -109,6 +131,7 @@ class AlertService:
         response_mode = "enforced" if enforced and not simulated else ("mixed" if enforced and simulated else "dry_run")
         return {"total_events": sum(counts.values()), "total_attacks": sum(
             count for label, count in counts.items() if label != "BENIGN"),
+            "rule_promoted_attacks": int(rule_promoted),
             "active_blocked_ips": enforced, "active_simulated_blocks": simulated,
             "pending_unblocks": db.query(func.count(ResponseCommand.command_id)).filter_by(status="PENDING").scalar() or 0,
             "threat_distribution": counts, "response_mode": response_mode}
@@ -123,8 +146,9 @@ class AlertService:
         index = case(*[(Alert.observed_at < start + timedelta(seconds=(i + 1) * seconds), i)
                        for i in range(19)], else_=19)
         window = (Alert.observed_at >= start, Alert.observed_at < end)
+        is_attack = (Alert.label != "BENIGN") | _is_rule_promoted_expr()
         grouped = db.query(index, func.count(Alert.id),
-            func.sum(case((Alert.label != "BENIGN", 1), else_=0))).filter(*window).group_by(index).all()
+            func.sum(case((is_attack, 1), else_=0))).filter(*window).group_by(index).all()
         counts = {int(slot): (int(total), int(attacks)) for slot, total, attacks in grouped}
         buckets = [{"start": start + timedelta(seconds=i * seconds),
                     "end": start + timedelta(seconds=(i + 1) * seconds),
@@ -132,7 +156,7 @@ class AlertService:
                    for i in range(20)]
         protocols = db.query(Alert.protocol, func.count(Alert.id)).filter(*window).group_by(Alert.protocol).all()
         sources = db.query(Alert.src_ip, func.count(Alert.id).label("count")).filter(
-            *window, Alert.label != "BENIGN").group_by(Alert.src_ip).order_by(
+            *window, is_attack).group_by(Alert.src_ip).order_by(
                 func.count(Alert.id).desc(), Alert.src_ip).limit(5).all()
         return {"window_minutes": minutes, "window_start": start, "window_end": end,
                 "time_basis": "observed_at", "buckets": buckets,

@@ -80,6 +80,11 @@ def main(argv=None):
     response.add_argument("--response-confidence", type=float, default=0.90)
     response.add_argument("--response-min-flows", type=int, default=3)
     response.add_argument("--response-window", type=float, default=60)
+    response.add_argument("--no-burst-rules", action="store_true",
+                          help="disable cross-flow auth/flood burst rules (pure ML mode)")
+    response.add_argument("--auth-burst-flows", type=int, default=10)
+    response.add_argument("--flood-burst-flows", type=int, default=30)
+    response.add_argument("--burst-window", type=float, default=10.0)
     response.add_argument("--clock-mode", choices=("monotonic", "event_time"), default="monotonic",
                           help="policy window clock; event_time requires offline --pcap and --respond")
     response.add_argument("--block-seconds", type=float, default=900)
@@ -128,8 +133,12 @@ def main(argv=None):
         from sniffer.events import DetectionEvent, EventValidationError
         from sniffer.rules import ResponsePolicy
         try:
-            policy = ResponsePolicy(args.response_confidence, args.response_min_flows, args.response_window,
-                                    clock_mode=args.clock_mode)
+            policy = ResponsePolicy(
+                args.response_confidence, args.response_min_flows, args.response_window,
+                clock_mode=args.clock_mode, burst_rules=not args.no_burst_rules,
+                auth_burst_flows=args.auth_burst_flows, flood_burst_flows=args.flood_burst_flows,
+                burst_window_seconds=args.burst_window,
+            )
             if args.enforce:
                 from backend.fw_client import FwHelperClient
                 firewall = FirewallController(

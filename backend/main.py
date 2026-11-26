@@ -27,7 +27,8 @@ from backend.database import create_database_engine, get_db, init_db, sessions_f
 from backend.firewall import PROTECTED_CIDRS
 from backend.models import BlockedIP, User
 from backend.realtime import ConnectionManager, WebSocketTickets
-from backend.schemas import AlertIngest, CommandAck, FirewallActionIn, ReconcileIn, RefreshRequest, UserOut, UserRegister
+from backend.schemas import (AlertIngest, CommandAck, FirewallActionIn, ReconcileIn, RefreshRequest,
+                             RULE_REASON_THREAT, UserOut, UserRegister)
 from backend.service import AlertService, ConflictError, MissingRecordError
 
 
@@ -35,9 +36,14 @@ def alert_view(row):
     result = {name: getattr(row, name) for name in ("id", "event_id", "observed_at", "source",
         "src_ip", "dst_ip", "src_port", "dst_port", "protocol", "label", "confidence",
         "model_scope", "model_run", "model_sha256", "sensor_id", "decision_action", "decision_reason")}
-    timing = (row.payload or {}).get("event", {})
+    payload = row.payload or {}
+    timing = payload.get("event", {})
     result.update({name: timing[name] for name in ("capture_time", "capture_start", "capture_available_at")
                    if timing.get(name) is not None})
+    rule_promoted = row.decision_action == "candidate" and (row.decision_reason or "").startswith("rule:")
+    decision_threat = payload.get("decision", {}).get("threat") or RULE_REASON_THREAT.get(row.decision_reason)
+    result["detection_source"] = "rule" if rule_promoted else "model"
+    result["decision_threat"] = decision_threat if rule_promoted else None
     return result
 
 
@@ -191,8 +197,9 @@ def create_app(configuration=None, engine=None, frontend_dir=None):
     @application.get("/api/alerts")
     def alerts(skip: int = Query(0, ge=0), limit: int = Query(50, ge=1, le=500), label: str | None = None,
                min_confidence: float | None = Query(None, ge=0, le=1),
+               detection_source: Literal["model", "rule"] | None = None,
                db: Session = Depends(get_db), user=Depends(get_current_user)):
-        rows = AlertService.list_alerts(db, skip, limit, label, min_confidence)
+        rows = AlertService.list_alerts(db, skip, limit, label, min_confidence, detection_source)
         return [alert_view(row) for row in rows]
 
     @application.get("/api/stats")
