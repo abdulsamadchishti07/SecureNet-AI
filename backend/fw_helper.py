@@ -50,8 +50,11 @@ class FwHelperServer:
 
     def __init__(self, socket_path="runtime/fw_helper.sock", protected=(), max_blocks=256,
                  lease_seconds=15.0, allowed_uids=None, nft_bin="nft", runner=None, clock=time.monotonic,
-                 socket_uid=None, socket_gid=None, socket_mode=0o660, dir_mode=0o750):
+                 socket_uid=None, socket_gid=None, socket_mode=0o660, dir_mode=0o750, hook="input"):
         self.socket_path = Path(socket_path)
+        if hook not in ("input", "forward", "both"):
+            raise ValueError("hook must be 'input', 'forward', or 'both'")
+        self.hook = hook
         self.protected = tuple(IPv4Network(cidr, strict=False) for cidr in (*DEFAULT_PROTECTED, *protected))
         if isinstance(max_blocks, bool) or not isinstance(max_blocks, int) or not 1 <= max_blocks <= 4096:
             raise ValueError("max_blocks must be an integer in 1..4096")
@@ -109,6 +112,14 @@ class FwHelperServer:
         return any(address in network for network in self.protected)
 
     def _init_table_locked(self):
+        hooks = ("input", "forward") if self.hook == "both" else (self.hook,)
+        chains = "".join(
+            f"    chain {name} {{\n"
+            f"        type filter hook {name} priority filter; policy accept;\n"
+            "        ip saddr @blocked_ips drop\n"
+            "    }\n"
+            for name in hooks
+        )
         ruleset = (
             "table ip securenet\n"
             "delete table ip securenet\n"
@@ -118,10 +129,7 @@ class FwHelperServer:
             "        flags timeout\n"
             f"        size {self.max_blocks}\n"
             "    }\n"
-            "    chain input {\n"
-            "        type filter hook input priority filter; policy accept;\n"
-            "        ip saddr @blocked_ips drop\n"
-            "    }\n"
+            f"{chains}"
             "}\n"
         )
         code, err = self._run_nft(["nft", "-f", "-"], stdin_text=ruleset)
@@ -438,6 +446,7 @@ def main(argv=None):
     parser.add_argument("--socket-gid", type=int, default=None)
     parser.add_argument("--socket-mode", type=lambda v: int(v, 8), default=0o660)
     parser.add_argument("--dir-mode", type=lambda v: int(v, 8), default=0o750)
+    parser.add_argument("--hook", choices=("input", "forward", "both"), default="input")
     parser.add_argument("--nft-bin", default="nft")
     args = parser.parse_args(argv)
     try:
@@ -452,6 +461,7 @@ def main(argv=None):
             socket_gid=args.socket_gid,
             socket_mode=args.socket_mode,
             dir_mode=args.dir_mode,
+            hook=args.hook,
         )
     except ValueError as exc:
         parser.error(str(exc))
