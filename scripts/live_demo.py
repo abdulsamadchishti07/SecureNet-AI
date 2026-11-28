@@ -3,6 +3,7 @@
 import argparse
 from contextlib import ExitStack
 from datetime import datetime, timezone
+import fcntl
 import json
 import os
 from pathlib import Path
@@ -15,29 +16,32 @@ import socketserver
 import subprocess
 import sys
 import tempfile
-from threading import Event, Thread
+from threading import Event, RLock, Thread
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.error import HTTPError
 
 from scripts.netns_multi_attack_lab import ROOT, command
-from scripts.netns_virtual_rpi_gateway import BENIGN_CLIENT_IP, RPI_VECTORS, VirtualRpiGateway
+from scripts.netns_virtual_rpi_gateway import BENIGN_CLIENT_IP, BENIGN_CLIENTS, RPI_VECTORS, VirtualRpiGateway
 
 
 class PresentationLab(VirtualRpiGateway):
-    def __init__(self, work):
-        super().__init__(work, namespace_lifetime=3600, block_seconds=900)
+    def __init__(self, work, *, admin_password='RpiPrivatePass123!'):
+        super().__init__(work, namespace_lifetime=3600, block_seconds=900, admin_password=admin_password)
         self.refresh_token = None
+        self.api_lock = RLock()
+        self.log_mode = 'a'
 
     def api(self, path, form=None, payload=None):
-        try:
+        with self.api_lock:
+            try:
+                return super().api(path, form=form, payload=payload)
+            except HTTPError as exc:
+                if exc.code != 401 or self.refresh_token is None or path.startswith('/api/auth/'):
+                    raise
+            tokens = super().api('/api/auth/refresh', payload={'refresh_token': self.refresh_token})
+            self.admin_token, self.refresh_token = tokens['access_token'], tokens['refresh_token']
             return super().api(path, form=form, payload=payload)
-        except HTTPError as exc:
-            if exc.code != 401 or self.refresh_token is None or path.startswith('/api/auth/'):
-                raise
-        tokens = super().api('/api/auth/refresh', payload={'refresh_token': self.refresh_token})
-        self.admin_token, self.refresh_token = tokens['access_token'], tokens['refresh_token']
-        return super().api(path, form=form, payload=payload)
 
 
 def append_record(path, record):
@@ -112,22 +116,74 @@ def notification_receiver(work, address=('127.0.0.1', 18012)):
     return ThreadingHTTPServer(address, Receiver)
 
 
+def load_or_create_auth_state(work):
+    """Persist signing keys, sensor token, and admin password across demo_live restarts."""
+    work.mkdir(mode=0o700, parents=True, exist_ok=True)
+    auth_path = work / 'auth_state.json'
+    if auth_path.exists():
+        auth = json.loads(auth_path.read_text())
+    else:
+        # Older sessions have a login file and database, but no saved signing keys.
+        login_path = work / 'login.txt'
+        previous_login = dict(line.split(': ', 1) for line in login_path.read_text().splitlines()) if login_path.exists() else {}
+        auth = {
+            'secret_key': secrets.token_hex(32),
+            'sensor_api_token': secrets.token_hex(32),
+            'admin_password': previous_login.get('Password') or secrets.token_urlsafe(18),
+        }
+        temporary = work / 'auth_state.tmp'
+        temporary.write_text(json.dumps(auth, indent=2) + '\n')
+        os.chmod(temporary, 0o600)
+        temporary.replace(auth_path)
+    login_path = work / 'login.txt'
+    login_path.write_text('Username: rpi_admin\nPassword: ' + auth['admin_password'] + '\n')
+    os.chmod(login_path, 0o600)
+    return auth
+
+
+def select_state_directory(args):
+    runtime = ROOT / 'runtime'
+    runtime.mkdir(exist_ok=True)
+    pointer = runtime / 'live-demo-current.json'
+    if args.state_dir is not None:
+        return args.state_dir.resolve()
+    if args.new_session:
+        work = Path(tempfile.mkdtemp(prefix='live-demo-', dir=runtime))
+    elif pointer.exists():
+        work = Path(json.loads(pointer.read_text())['directory'])
+    elif (runtime / 'live-demo' / 'lab.sqlite3').exists():
+        work = runtime / 'live-demo'
+    else:
+        previous = [path.parent for path in runtime.glob('live-demo-*/lab.sqlite3')
+                    if (path.parent / 'login.txt').is_file()]
+        work = max(previous, key=lambda path: (path / 'lab.sqlite3').stat().st_mtime) if previous else runtime / 'live-demo'
+    work = work.resolve()
+    work.mkdir(mode=0o700, parents=True, exist_ok=True)
+    temporary = pointer.with_suffix('.tmp')
+    temporary.write_text(json.dumps({'directory': str(work)}) + '\n')
+    temporary.replace(pointer)
+    return work
+
+
 def normal_clients(lab, stopping):
     while not stopping.is_set():
-        try:
-            result = subprocess.run(lab.client_cmd(['--probe', BENIGN_CLIENT_IP, '--warmup']),
-                                    capture_output=True, timeout=4)
-            succeeded = result.returncode == 0
-        except (OSError, subprocess.TimeoutExpired):
-            succeeded = False
-        append_record(lab.work / 'normal-traffic.jsonl', {'ip': BENIGN_CLIENT_IP, 'http_ok': succeeded})
+        for name, ip in BENIGN_CLIENTS:
+            if stopping.is_set():
+                break
+            try:
+                result = subprocess.run(lab.client_cmd(['--probe', ip, '--warmup'], ip=ip),
+                                        capture_output=True, timeout=4)
+                succeeded = result.returncode == 0
+            except (OSError, subprocess.TimeoutExpired):
+                succeeded = False
+            append_record(lab.work / 'normal-traffic.jsonl', {'host': name, 'ip': ip, 'http_ok': succeeded})
         stopping.wait(1)
 
 
 def snapshot(lab):
     state = {'stats': lab.api('/api/stats'),
              'blocks': lab.api('/api/firewall/blocked'),
-             'normal_tcp_reachable': lab.reachable(BENIGN_CLIENT_IP),
+             'normal_tcp_reachable': {name: lab.reachable(ip) for name, ip in BENIGN_CLIENTS},
              'firewall': command(['nft', 'list', 'table', 'ip', 'securenet']).stdout}
     append_record(lab.work / 'checks.jsonl', state)
     print(json.dumps(state, indent=2), flush=True)
@@ -140,8 +196,9 @@ def run_inside(args):
         raise RuntimeError('Presentation requires a fresh isolated gateway namespace')
     work = args.work_dir
     stopping = Event()
-    lab = PresentationLab(work)
-    lab.env.update(SECRET_KEY=secrets.token_hex(32), SENSOR_API_TOKEN=secrets.token_hex(32),
+    auth = load_or_create_auth_state(work)
+    lab = PresentationLab(work, admin_password=auth['admin_password'])
+    lab.env.update(SECRET_KEY=auth['secret_key'], SENSOR_API_TOKEN=auth['sensor_api_token'],
                    ALERT_NOTIFICATIONS_ENABLED='true', ALERT_WEBHOOK_URL='http://127.0.0.1:18012/alerts')
     for sig in (signal.SIGINT, signal.SIGTERM):
         signal.signal(sig, lambda *_: (_ for _ in ()).throw(KeyboardInterrupt()))
@@ -150,23 +207,8 @@ def run_inside(args):
             start_server(stack, notification_receiver(work))
             stack.callback(lab.close)
             lab.setup()
-            # The existing harness bootstraps a disposable account. Give this
-            # browser-accessible presentation its own random password.
-            from backend.auth import hash_password
-            from backend.database import create_database_engine, sessions_for
-            from backend.models import User
-            password = secrets.token_urlsafe(18)
-            engine = create_database_engine(lab.env['DATABASE_URL'])
-            try:
-                with sessions_for(engine)() as db:
-                    db.query(User).filter_by(username='rpi_admin').update({'hashed_password': hash_password(password)})
-                    db.commit()
-            finally:
-                engine.dispose()
-            tokens = lab.api('/api/auth/login', form={'username': 'rpi_admin', 'password': password})
+            tokens = lab.api('/api/auth/login', form={'username': 'rpi_admin', 'password': auth['admin_password']})
             lab.admin_token, lab.refresh_token = tokens['access_token'], tokens['refresh_token']
-            (work / 'login.txt').write_text('Username: rpi_admin\nPassword: ' + password + '\n')
-            os.chmod(work / 'login.txt', 0o600)
             relay = UnixRelay(str(work / 'dashboard.sock'), Relay)
             os.chmod(work / 'dashboard.sock', 0o600)
             start_server(stack, configure_relay(relay, ('127.0.0.1', 18010), socket.AF_INET, stopping))
@@ -176,15 +218,15 @@ def run_inside(args):
             stack.callback(stopping.set)
             (work / 'ready.json').write_text(json.dumps({'ready': True}))
             print(f'\nOpen http://127.0.0.1:{args.port}\nCredentials are in {work / "login.txt"}\n'
-                  f'Logs and database remain in {work}\n', flush=True)
+                  f'Persistent logs and database in {work}\n', flush=True)
 
             def inspect_block(record):
-                print('\nVerified forwarded block. Inspect Live Alerts Feed and Response in the dashboard.', flush=True)
+                print('\nVerified forwarded block(s). Inspect Live Alerts Feed and Response in the dashboard.', flush=True)
                 snapshot(lab)
                 input('Click Request unblock in the dashboard, then press Enter. Enter alone requests unblock here. ')
 
             while True:
-                print('\nCommands: scan, brute, dos, status, recovery, quit', flush=True)
+                print('\nCommands: scan, brute, dos, all, status, recovery, quit', flush=True)
                 choice = input('demo> ').strip().lower()
                 if choice in ('quit', 'q'):
                     break
@@ -195,6 +237,10 @@ def run_inside(args):
                     append_record(work / 'results.jsonl', {'recovery': result})
                     print(json.dumps(result, indent=2), flush=True)
                     break  # Recovery intentionally stops the sensor.
+                elif choice == 'all':
+                    result = lab.run_simultaneous_vectors(18, before_unblock=inspect_block)
+                    append_record(work / 'results.jsonl', {'simultaneous_all': result})
+                    print(json.dumps(result, indent=2), flush=True)
                 elif choice in ('scan', 'brute', 'dos'):
                     vector = {'scan': 'PORTSCAN', 'brute': 'BRUTE_FORCE', 'dos': 'DOS'}[choice]
                     ip = dict(RPI_VECTORS)[vector]
@@ -215,19 +261,36 @@ def run_host(args):
             raise RuntimeError(f'Missing required utility {utility}')
     if not (ROOT / 'frontend/dist/index.html').is_file():
         raise RuntimeError('Build the dashboard with npm --prefix frontend run build')
-    (ROOT / 'runtime').mkdir(exist_ok=True)
-    work = Path(tempfile.mkdtemp(prefix='live-demo-', dir=ROOT / 'runtime'))
+    work = select_state_directory(args)
+    work.mkdir(mode=0o700, parents=True, exist_ok=True)
     stopping = Event()
     child = None
     try:
         with ExitStack() as stack:
+            lock = stack.enter_context((work / 'presentation.lock').open('a'))
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError as exc:
+                raise RuntimeError('This demo session is already running. Choose another state directory.') from exc
+            socket_path = work / 'dashboard.sock'
+            if socket_path.exists():
+                with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as probe:
+                    probe.settimeout(0.5)
+                    try:
+                        probe.connect(str(socket_path))
+                    except ConnectionRefusedError:
+                        socket_path.unlink()
+                    else:
+                        raise RuntimeError('An existing presentation is using this session directory')
+            (work / 'ready.json').unlink(missing_ok=True)
             listener = TcpRelay(('127.0.0.1', args.port), Relay)
             start_server(stack, configure_relay(listener, str(work / 'dashboard.sock'), socket.AF_UNIX, stopping))
             isolation = ['unshare', '--net'] if os.getuid() == 0 else ['unshare', '--user', '--map-root-user', '--net']
             child = subprocess.Popen([*isolation, sys.executable, '-m', 'scripts.live_demo',
                 '--inside', '--parent-netns', os.readlink('/proc/self/ns/net'),
-                '--work-dir', str(work), '--port', str(args.port)], cwd=ROOT, start_new_session=True)
-            print(f'Preparing isolated live demo. Evidence directory {work}', flush=True)
+                '--work-dir', str(work), '--port', str(args.port)], cwd=ROOT, start_new_session=True,
+                pass_fds=(lock.fileno(),))
+            print(f'Preparing isolated multi-lab router demo. Persistent state directory: {work}', flush=True)
             while child.poll() is None:
                 time.sleep(0.2)
             if child.returncode:
@@ -246,6 +309,11 @@ def run_host(args):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--port', type=int, default=8011, help='Host loopback dashboard port (default 8011)')
+    history = parser.add_mutually_exclusive_group()
+    history.add_argument('--state-dir', type=Path,
+                         help='Reopen a specific demo directory, including an older live-demo-* session')
+    history.add_argument('--new-session', action='store_true',
+                         help='Create and select a new history, retaining previous session files')
     parser.add_argument('--inside', action='store_true', help=argparse.SUPPRESS)
     parser.add_argument('--parent-netns', help=argparse.SUPPRESS)
     parser.add_argument('--work-dir', type=Path, help=argparse.SUPPRESS)

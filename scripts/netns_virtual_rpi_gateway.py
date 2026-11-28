@@ -1,8 +1,8 @@
-"""3-namespace virtual Raspberry Pi inline gateway lab (client -> gateway -> victim).
+"""Multi-host inline gateway lab with dedicated clients and a routed victim.
 
 Replicates a physical Raspberry Pi bridging/routing between LAN hosts and an
 upstream server/router using Linux network namespaces, live Scapy capture on
-eth-lan, unified_v1 + burst-rule classification, and nftables hook forward.
+br-lan, unified_v1 + burst-rule classification, and nftables hook forward.
 """
 
 import argparse
@@ -29,11 +29,22 @@ GW_LAN_IP = "192.168.10.1"
 GW_WAN_IP = "10.220.0.1"
 VICTIM_IP = "10.220.0.10"
 BENIGN_CLIENT_IP = "192.168.10.10"
+BENIGN_CLIENTS = (
+    ("benign-1", "192.168.10.10"),
+    ("benign-2", "192.168.10.11"),
+)
 RPI_VECTORS = (
     ("PORTSCAN", "192.168.10.20"),
     ("BRUTE_FORCE", "192.168.10.21"),
     ("DOS", "192.168.10.22"),
 )
+LAN_HOSTS = (
+    *BENIGN_CLIENTS,
+    ("lab-scan", "192.168.10.20"),
+    ("lab-brute", "192.168.10.21"),
+    ("lab-dos", "192.168.10.22"),
+)
+ALL_LAN_IPS = tuple(ip for _, ip in LAN_HOSTS)
 
 
 def run_victim_services():
@@ -46,7 +57,7 @@ def run_victim_services():
         sock = socket.socket()
         sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         sock.bind((VICTIM_IP, port))
-        sock.listen(256)
+        sock.listen(512)
         sock.settimeout(0.1)
         listeners.append(sock)
 
@@ -66,7 +77,7 @@ def run_victim_services():
                     pass
 
         def loop():
-            with ThreadPoolExecutor(max_workers=16) as pool:
+            with ThreadPoolExecutor(max_workers=64) as pool:
                 while not stop.is_set():
                     try:
                         conn, _ = sock.accept()
@@ -102,19 +113,14 @@ def run_lan_attack(vector, source, work_dir):
                     pass
             time.sleep(0.02)
     elif vector == "BRUTE_FORCE":
-        pw_file = Path(work_dir) / "rpi_passwords.txt"
+        pw_file = Path(work_dir) / f"rpi_passwords_{source.rsplit('.', 1)[1]}.txt"
         if not pw_file.exists():
             pw_file.write_text("\n".join(f"wrongpass_{i}" for i in range(45)) + "\n")
-        command(["ip", "route", "replace", f"{VICTIM_IP}/32", "via", GW_LAN_IP, "dev", "veth-client", "src", source])
-        try:
-            subprocess.run(
-                ["hydra", "-4", "-I", "-K", "-l", "labuser", "-P", str(pw_file),
-                 "-t", "4", "-w", "1", "-W", "0", "-f", f"ftp://{VICTIM_IP}:21"],
-                cwd=work_dir, capture_output=True, text=True, timeout=15, check=False,
-            )
-        finally:
-            subprocess.run(["ip", "route", "del", f"{VICTIM_IP}/32", "dev", "veth-client"],
-                           capture_output=True, check=False)
+        subprocess.run(
+            ["hydra", "-4", "-I", "-K", "-l", "labuser", "-P", str(pw_file),
+             "-t", "4", "-w", "1", "-W", "0", "-f", f"ftp://{VICTIM_IP}:21"],
+            cwd=work_dir, capture_output=True, text=True, timeout=15, check=False,
+        )
     elif vector == "DOS":
         def one_req(idx):
             subprocess.run(
@@ -128,31 +134,45 @@ def run_lan_attack(vector, source, work_dir):
 
 
 class VirtualRpiGateway(Lab):
-    """3-namespace inline virtual Raspberry Pi: client -> gateway -> victim."""
+    """Multi-host inline router gateway: 5 bridged LAN netns -> gateway (br-lan/eth-wan) -> victim netns."""
 
-    def __init__(self, work, *, namespace_lifetime=240, block_seconds=120):
+    def __init__(self, work, *, namespace_lifetime=240, block_seconds=120, admin_password="RpiPrivatePass123!"):
         super().__init__(work)
+        self.hosts = {}
         self.victim_ns = None
         self.victim_srv = None
         self.namespace_lifetime = namespace_lifetime
         self.block_seconds = block_seconds
+        self.admin_password = admin_password
+        self.env["RPI_ADMIN_PASSWORD"] = admin_password
 
-    def client_cmd(self, args):
-        return ["nsenter", f"--net=/proc/{self.peer.pid}/ns/net", sys.executable,
+    def _host_pid(self, ip):
+        return self.hosts[ip].pid
+
+    def client_cmd(self, args, *, ip=None):
+        if ip is None:
+            for flag in ("--probe", "--source"):
+                if flag in args:
+                    idx = args.index(flag)
+                    if idx + 1 < len(args):
+                        ip = args[idx + 1]
+                        break
+        target_ip = ip or BENIGN_CLIENT_IP
+        return ["nsenter", f"--net=/proc/{self._host_pid(target_ip)}/ns/net", sys.executable,
                 "-m", "scripts.netns_virtual_rpi_gateway", *args]
 
     def reachable(self, ip):
-        return subprocess.run(self.client_cmd(["--probe", ip]), capture_output=True, timeout=3).returncode == 0
+        return subprocess.run(self.client_cmd(["--probe", ip], ip=ip), capture_output=True, timeout=3).returncode == 0
 
     def ping(self, ip):
-        res = subprocess.run(["nsenter", f"--net=/proc/{self.peer.pid}/ns/net", "ping",
+        res = subprocess.run(["nsenter", f"--net=/proc/{self._host_pid(ip)}/ns/net", "ping",
                               "-I", ip, "-c1", "-W1", VICTIM_IP], capture_output=True, timeout=3)
         return res.returncode == 0
 
     def sensor_start(self, name="sensor"):
         self.sensor = self.launch([
-            sys.executable, "-m", "sniffer.main", "-i", "eth-lan",
-            "-f", f"tcp and host {VICTIM_IP}",
+            sys.executable, "-m", "sniffer.main", "-i", "br-lan",
+            "-f", "ip",
             "--termination-grace", "0.1", "--predict", "--respond", "--enforce",
             "--helper-socket", str(self.work / "helper.sock"),
             "--protect", f"{GW_LAN_IP}/32",
@@ -169,22 +189,29 @@ class VirtualRpiGateway(Lab):
         command(["sysctl", "-w", "net.ipv4.ip_forward=1"])
         gw_ns = os.readlink("/proc/self/ns/net")
 
-        self.peer = self.launch(["unshare", "--net", "sleep", str(self.namespace_lifetime)], "client-ns")
-        self.victim_ns = self.launch(["unshare", "--net", "sleep", str(self.namespace_lifetime)], "victim-ns")
-        wait_until(lambda: os.readlink(f"/proc/{self.peer.pid}/ns/net") != gw_ns)
-        wait_until(lambda: os.readlink(f"/proc/{self.victim_ns.pid}/ns/net") != gw_ns)
+        # LAN switch/bridge on the router so all LAN host packets pass through br-lan.
+        command(["ip", "link", "add", "br-lan", "type", "bridge"])
+        command(["ip", "addr", "add", f"{GW_LAN_IP}/24", "dev", "br-lan"])
+        command(["ip", "link", "set", "br-lan", "up"])
 
-        # LAN segment: client (192.168.10.x) <-> gateway eth-lan (192.168.10.1)
-        command(["ip", "link", "add", "eth-lan", "type", "veth", "peer", "name", "veth-client"])
-        command(["ip", "addr", "add", f"{GW_LAN_IP}/24", "dev", "eth-lan"])
-        command(["ip", "link", "set", "eth-lan", "up"])
-        command(["ip", "link", "set", "veth-client", "netns", str(self.peer.pid)])
-        client_net = ["nsenter", f"--net=/proc/{self.peer.pid}/ns/net"]
-        command([*client_net, "ip", "link", "set", "lo", "up"])
-        command([*client_net, "ip", "link", "set", "veth-client", "up"])
-        for ip in [BENIGN_CLIENT_IP, *(ip for _, ip in RPI_VECTORS)]:
-            command([*client_net, "ip", "addr", "add", f"{ip}/24", "dev", "veth-client"])
-        command([*client_net, "ip", "route", "replace", "default", "via", GW_LAN_IP, "dev", "veth-client"])
+        for host_name, ip in LAN_HOSTS:
+            proc = self.launch(["unshare", "--net", "sleep", str(self.namespace_lifetime)], host_name)
+            wait_until(lambda p=proc: os.readlink(f"/proc/{p.pid}/ns/net") != gw_ns)
+            self.hosts[ip] = proc
+            port_if = f"port-{ip.rsplit('.', 1)[1]}"
+            command(["ip", "link", "add", port_if, "type", "veth", "peer", "name", "veth-client"])
+            command(["ip", "link", "set", port_if, "master", "br-lan"])
+            command(["ip", "link", "set", port_if, "up"])
+            command(["ip", "link", "set", "veth-client", "netns", str(proc.pid)])
+            host_net = ["nsenter", f"--net=/proc/{proc.pid}/ns/net"]
+            command([*host_net, "ip", "link", "set", "lo", "up"])
+            command([*host_net, "ip", "link", "set", "veth-client", "up"])
+            command([*host_net, "ip", "addr", "add", f"{ip}/24", "dev", "veth-client"])
+            command([*host_net, "ip", "route", "replace", "default", "via", GW_LAN_IP, "dev", "veth-client"])
+        self.peer = self.hosts[BENIGN_CLIENT_IP]
+
+        self.victim_ns = self.launch(["unshare", "--net", "sleep", str(self.namespace_lifetime)], "victim-ns")
+        wait_until(lambda: os.readlink(f"/proc/{self.victim_ns.pid}/ns/net") != gw_ns)
 
         # WAN segment: gateway eth-wan (10.220.0.1) <-> victim (10.220.0.10)
         command(["ip", "link", "add", "eth-wan", "type", "veth", "peer", "name", "veth-victim"])
@@ -198,7 +225,7 @@ class VirtualRpiGateway(Lab):
         command([*victim_net, "ip", "route", "replace", "192.168.10.0/24", "via", GW_WAN_IP, "dev", "veth-victim"])
 
         # Start victim services inside victim_ns (zero firewall rules in victim).
-        victim_log = open(self.work / "victim.log", "w")
+        victim_log = open(self.work / "victim.log", "a")
         self.files.append(victim_log)
         self.victim_srv = subprocess.Popen(
             [*victim_net, sys.executable, "-m", "scripts.netns_virtual_rpi_gateway", "--victim-server"],
@@ -221,19 +248,33 @@ class VirtualRpiGateway(Lab):
         wait_until(lambda: (self.work / "helper.sock").exists())
 
         command([sys.executable, "-c",
-                 "import os; from backend.database import create_database_engine, init_db; "
-                 "from backend.manage import bootstrap_admin; e=create_database_engine(os.environ['DATABASE_URL']); "
-                 "init_db(e); bootstrap_admin(e,'rpi_admin','rpi@example.com','RpiPrivatePass123!'); e.dispose()"], env=self.env)
+                 "import os; from backend.database import create_database_engine, init_db, sessions_for; "
+                 "from backend.models import User; from backend.manage import bootstrap_admin; "
+                 "e=create_database_engine(os.environ['DATABASE_URL']); init_db(e); "
+                 "s=sessions_for(e)(); has_user=s.query(User).first() is not None; s.close(); "
+                 "has_user or bootstrap_admin(e,'rpi_admin','rpi@example.com',os.environ['RPI_ADMIN_PASSWORD']); "
+                 "e.dispose()"], env=self.env)
         self.launch([sys.executable, "-m", "uvicorn", "backend.main:app", "--host", "127.0.0.1",
                      "--port", "18010", "--no-access-log", "--log-level", "warning"], "api")
         wait_until(lambda: self._api_healthy())
-        self.admin_token = self.api("/api/auth/login", form={"username": "rpi_admin", "password": "RpiPrivatePass123!"})["access_token"]
+        self.admin_token = self.api("/api/auth/login", form={"username": "rpi_admin", "password": self.admin_password})["access_token"]
 
         self.sensor_start()
-        wait_until(lambda: (self.work / "outbox.sqlite3.lock").exists(), 20)
-        time.sleep(0.8)
-        command(self.client_cmd(["--probe", BENIGN_CLIENT_IP, "--warmup"]))
-        wait_until(lambda: self.records(BENIGN_CLIENT_IP), 10)
+        before_warmup = len(self.records(BENIGN_CLIENT_IP))
+        next_probe = 0.0
+
+        def capture_ready():
+            nonlocal next_probe
+            if self.sensor.poll() is not None:
+                raise RuntimeError("Gateway sensor exited before capture became ready")
+            if len(self.records(BENIGN_CLIENT_IP)) > before_warmup:
+                return True
+            if time.monotonic() >= next_probe:
+                command(self.client_cmd(["--probe", BENIGN_CLIENT_IP, "--warmup"], ip=BENIGN_CLIENT_IP))
+                next_probe = time.monotonic() + 1
+            return False
+
+        wait_until(capture_ready, 20)
 
     def _api_healthy(self):
         try:
@@ -267,14 +308,11 @@ class VirtualRpiGateway(Lab):
             except ProcessLookupError:
                 pass
             proc.wait(timeout=3)
-            if vector == "BRUTE_FORCE":
-                subprocess.run(["nsenter", f"--net=/proc/{self.peer.pid}/ns/net", "ip", "route",
-                                "del", f"{VICTIM_IP}/32", "dev", "veth-client"], capture_output=True, check=False)
         else:
             _, err = proc.communicate(timeout=20)
             if proc.returncode:
                 raise RuntimeError(f"Client driver failed for {vector}: {err.strip()}")
-        if not record or not self.reachable(BENIGN_CLIENT_IP) or self.ping(ip):
+        if not record or not all(self.reachable(b_ip) for _, b_ip in BENIGN_CLIENTS) or self.ping(ip):
             raise RuntimeError(f"Gateway forward drop verification failed for {vector}")
         block_id = record["firewall"]["block"]["block_id"]
         wait_until(lambda: any(b["block_id"] == block_id for b in self.api("/api/firewall/blocked")))
@@ -302,6 +340,134 @@ class VirtualRpiGateway(Lab):
             "mitigation_latency_seconds": round(first_drop - onset, 6),
             "predicted_labels": dict(Counter(r["event"]["label"] for r in self.records(ip)[before:])),
             "status": "mitigated" if enforced_threat == vector else "misclassified_block",
+        }
+
+    def run_simultaneous_vectors(self, seconds=18, *, before_unblock=None):
+        """Fire all 3 attacker labs simultaneously through br-lan while 2 benign hosts browse."""
+        for ip in ALL_LAN_IPS:
+            if not self.reachable(ip) or not self.ping(ip):
+                raise RuntimeError(f"Baseline routed connectivity failed for {ip}")
+        before = {ip: len(self.records(ip)) for _, ip in RPI_VECTORS}
+        benign_stop = Event()
+        benign_stats = {ip: {"ok": 0, "total": 0} for _, ip in BENIGN_CLIENTS}
+
+        def benign_loop():
+            while not benign_stop.is_set():
+                for _, b_ip in BENIGN_CLIENTS:
+                    if benign_stop.is_set():
+                        break
+                    try:
+                        ok = subprocess.run(
+                            self.client_cmd(["--probe", b_ip, "--warmup"], ip=b_ip),
+                            capture_output=True, timeout=3,
+                        ).returncode == 0
+                    except (OSError, subprocess.TimeoutExpired):
+                        ok = False
+                    benign_stats[b_ip]["total"] += 1
+                    benign_stats[b_ip]["ok"] += int(ok)
+                benign_stop.wait(0.2)
+
+        benign_thread = Thread(target=benign_loop, daemon=True)
+        benign_thread.start()
+        procs, onsets, first_drops, records_by_ip = {}, {}, {}, {}
+        try:
+            for vector, ip in RPI_VECTORS:
+                proc = subprocess.Popen(
+                    self.client_cmd(["--attack", vector, "--source", ip, "--work-dir", str(self.work)], ip=ip),
+                    stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True,
+                )
+                self.processes.append(proc)
+                procs[ip] = (vector, proc)
+            for ip, (_, proc) in procs.items():
+                onsets[ip] = json.loads(proc.stdout.readline())["onset_monotonic"]
+            deadline = max(onsets.values()) + seconds
+            while time.monotonic() < deadline and len(first_drops) < len(RPI_VECTORS):
+                if self.sensor.poll() is not None:
+                    raise RuntimeError("Gateway sensor exited unexpectedly during simultaneous storm")
+                for vector, ip in RPI_VECTORS:
+                    if ip in first_drops:
+                        continue
+                    recs = self.records(ip)[before[ip]:]
+                    rec = next((r for r in recs if (r.get("firewall") or {}).get("status") == "blocked"), None)
+                    if rec and not self.reachable(ip):
+                        first_drops[ip] = time.monotonic()
+                        records_by_ip[ip] = rec
+                        _, proc = procs[ip]
+                        if proc.poll() is None:
+                            try:
+                                os.killpg(proc.pid, signal.SIGKILL)
+                            except ProcessLookupError:
+                                pass
+                            proc.wait(timeout=3)
+                time.sleep(0.05)
+            for ip, (vector, proc) in procs.items():
+                if proc.poll() is None:
+                    _, err = proc.communicate(timeout=20)
+                    if ip not in first_drops and proc.returncode:
+                        raise RuntimeError(f"Simultaneous driver failed for {vector}: {err.strip()}")
+        finally:
+            benign_stop.set()
+            benign_thread.join(timeout=5)
+            if benign_thread.is_alive():
+                raise RuntimeError("Normal-client measurement did not stop")
+
+        for vector, ip in RPI_VECTORS:
+            if ip not in records_by_ip or self.ping(ip):
+                raise RuntimeError(f"Simultaneous multi-lab forward drop failed for {vector} ({ip})")
+        for _, b_ip in BENIGN_CLIENTS:
+            if not self.reachable(b_ip) or not self.ping(b_ip) or self.blocked_record(b_ip):
+                raise RuntimeError(f"Benign LAN host {b_ip} was disrupted during simultaneous attack storm")
+
+        block_ids = {ip: records_by_ip[ip]["firewall"]["block"]["block_id"] for _, ip in RPI_VECTORS}
+        wait_until(lambda: all(
+            any(b["block_id"] == bid for b in self.api("/api/firewall/blocked"))
+            for bid in block_ids.values()
+        ))
+        if before_unblock is not None:
+            before_unblock(records_by_ip)
+        for _, ip in RPI_VECTORS:
+            if not self.reachable(ip):
+                self.api(f"/api/firewall/unblock/{ip}?block_id={block_ids[ip]}", payload={})
+        wait_until(lambda: all(
+            any(b["block_id"] == bid for b in self.api("/api/firewall/blocked?status=UNBLOCKED"))
+            for bid in block_ids.values()
+        ))
+        for _, ip in RPI_VECTORS:
+            if not self.reachable(ip) or not self.ping(ip):
+                raise RuntimeError(f"Manual unblock did not restore {ip} after simultaneous storm")
+        time.sleep(0.2)
+
+        per_vector = []
+        for vector, ip in RPI_VECTORS:
+            rec = records_by_ip[ip]
+            decision = rec.get("decision") or {}
+            enforced_threat = rec["firewall"].get("threat") or decision.get("threat") or rec["event"]["label"]
+            source = "rule" if decision.get("reason", "").startswith("rule:") else "model"
+            per_vector.append({
+                "vector": vector,
+                "source_ip": ip,
+                "enforced_label": enforced_threat,
+                "detection_source": source,
+                "decision_reason": decision.get("reason"),
+                "predicted_labels": dict(Counter(r["event"]["label"] for r in self.records(ip)[before[ip]:])),
+                "forwarded_drop_verified": True,
+                "manual_unblock_recovered": True,
+                "mitigation_latency_seconds": round(first_drops[ip] - onsets[ip], 6),
+                "status": "mitigated" if enforced_threat == vector else "misclassified_block",
+            })
+        benign_unaffected = all(
+            stats["total"] > 0 and stats["ok"] == stats["total"]
+            for stats in benign_stats.values()
+        )
+        return {
+            "mode": "simultaneous_all_labs",
+            "concurrent_attack_labs": len(RPI_VECTORS),
+            "benign_hosts_unaffected": benign_unaffected,
+            "benign_http_probes": benign_stats,
+            "vectors": per_vector,
+            "status": "mitigated" if benign_unaffected and all(
+                v["status"] == "mitigated" for v in per_vector
+            ) else "completed_with_gaps",
         }
 
     def verify_recovery(self):
@@ -339,8 +505,8 @@ def main(argv=None):
     parser.add_argument("--parent-netns", help=argparse.SUPPRESS)
     parser.add_argument("--victim-server", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--attack", choices=[v for v, _ in RPI_VECTORS], help=argparse.SUPPRESS)
-    parser.add_argument("--source", choices=[BENIGN_CLIENT_IP, *(ip for _, ip in RPI_VECTORS)], help=argparse.SUPPRESS)
-    parser.add_argument("--probe", choices=[BENIGN_CLIENT_IP, *(ip for _, ip in RPI_VECTORS)], help=argparse.SUPPRESS)
+    parser.add_argument("--source", choices=ALL_LAN_IPS, help=argparse.SUPPRESS)
+    parser.add_argument("--probe", choices=ALL_LAN_IPS, help=argparse.SUPPRESS)
     parser.add_argument("--warmup", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--work-dir", type=Path, help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
@@ -388,10 +554,14 @@ def main(argv=None):
         "schema_version": 1,
         "status": "error",
         "topology": {
-            "mode": "virtual_raspberry_pi_inline_gateway",
-            "namespaces": ["client (192.168.10.0/24)", "gateway (eth-lan 192.168.10.1 / eth-wan 10.220.0.1)", "victim (10.220.0.10)"],
+            "mode": "virtual_raspberry_pi_inline_gateway_bridge",
+            "namespaces": [
+                *(f"{name} ({ip}/24)" for name, ip in LAN_HOSTS),
+                f"gateway (br-lan {GW_LAN_IP}/24 / eth-wan {GW_WAN_IP}/24)",
+                f"victim ({VICTIM_IP}/24)",
+            ],
             "nftables_hook": "forward",
-            "capture_interface": "eth-lan",
+            "capture_interface": "br-lan",
         },
         "scenarios": [],
         "recorded_at": datetime.now(timezone.utc).isoformat(),
@@ -409,8 +579,12 @@ def main(argv=None):
                 res = lab.run_vector(vector, ip, args.scenario_seconds)
                 report["scenarios"].append(res)
                 print(json.dumps(res), flush=True)
+            storm = lab.run_simultaneous_vectors(max(args.scenario_seconds, 15))
+            report["simultaneous_multi_lab"] = storm
+            print(json.dumps(storm), flush=True)
             report["recovery"] = lab.verify_recovery()
-            report["status"] = "ok" if all(s["status"] == "mitigated" for s in report["scenarios"]) else "completed_with_gaps"
+            seq_ok = all(s["status"] == "mitigated" for s in report["scenarios"])
+            report["status"] = "ok" if (seq_ok and storm["status"] == "mitigated") else "completed_with_gaps"
         except (Exception, KeyboardInterrupt) as exc:
             report["error"] = f"{type(exc).__name__}: {exc}"
             for name in ("sensor", "restarted-sensor", "helper", "api", "victim"):

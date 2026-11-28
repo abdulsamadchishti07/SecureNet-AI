@@ -75,6 +75,7 @@ def traffic(vector, source, count=None):
 class Lab:
     def __init__(self, work):
         self.work = work
+        self.log_mode = "w"
         self.processes, self.files, self.servers = [], [], []
         self.stop = Event()
         self.api_base = "http://127.0.0.1:18010"
@@ -92,7 +93,7 @@ class Lab:
                     "ALERT_COOLDOWN_SECONDS": "600", "ALERT_MAX_PER_HOUR": "30", "ALERT_QUEUE_SIZE": "64"}
 
     def launch(self, args, name):
-        output = open(self.work / (name + ".log"), "w")
+        output = open(self.work / (name + ".log"), self.log_mode)
         self.files.append(output)
         process = subprocess.Popen(args, env=self.env, stdout=output, stderr=subprocess.STDOUT, cwd=ROOT)
         self.processes.append(process)
