@@ -1,0 +1,90 @@
+{
+  "profile": "dry-run",
+  "clients": 20,
+  "rps_per_client": 4,
+  "offered_requests_per_second": 80,
+  "duration_seconds": 20,
+  "status": "limit_observed",
+  "recorded_at": "2026-11-28T11:33:46.791078+00:00",
+  "http": {
+    "scheduled": 1600,
+    "started": 1600,
+    "succeeded": 1600,
+    "failed": 0,
+    "generator_shed": 0,
+    "success_rate": 1.0,
+    "measured_requests_per_second": 78.26388035627903,
+    "measured_successes_per_second": 78.26388035627903,
+    "latency_p50_seconds": 0.0004990719999113935,
+    "latency_p95_seconds": 0.0006554139999934705,
+    "latency_p99_seconds": 0.0011918660002265824
+  },
+  "interface_delta": {
+    "packets": 16067,
+    "bytes": 1135516,
+    "dropped": 0,
+    "errors": 0
+  },
+  "interface_packets_per_second": 785.9161035527095,
+  "drain_seconds": 15.279748038000434,
+  "pipeline": {
+    "persisted_load_flows": 579,
+    "load_client_blocks": [],
+    "raw_labels": {
+      "BENIGN": 579
+    },
+    "outbox": {
+      "PENDING": 566
+    },
+    "stored_flows_per_successful_request": 0.361875
+  },
+  "processing_delay": {
+    "samples": 579,
+    "p50_seconds": 1.732315,
+    "p95_seconds": 3.229725,
+    "max_seconds": 3.428495
+  },
+  "workload_seconds_observed": 20.44365795199974,
+  "response_summary": null,
+  "capture_queue_drops": 423,
+  "capture_socket": {
+    "packets_received": 16010,
+    "kernel_packet_drops": 0,
+    "startup_packets_received": 10,
+    "startup_kernel_packet_drops": 7,
+    "socket_rcvbuf_bytes": 8388608
+  },
+  "kernel_capture_socket_drops": 0,
+  "sensor_exit_code": 1,
+  "resource_guard_reached": false,
+  "resources": {
+    "peak_lab_rss_mb": 1066.37109375,
+    "minimum_available_mb": 3764.1015625,
+    "peak_sampled_outbox_pending": 566,
+    "components": {
+      "sensor": {
+        "peak_rss_mb": 308.53515625,
+        "cpu_percent_one_core": 83.84408763768093
+      },
+      "api": {
+        "peak_rss_mb": 207.43359375,
+        "cpu_percent_one_core": 10.027584350637216
+      },
+      "helper": {
+        "peak_rss_mb": 18.6953125,
+        "cpu_percent_one_core": 0.028088471570412377
+      }
+    }
+  },
+  "criteria": {
+    "http_at_least_99_percent": true,
+    "generator_kept_up": true,
+    "stored_flows_cover_99_percent_of_successes": false,
+    "capture_queue_no_drops": false,
+    "kernel_capture_no_drops": true,
+    "response_queue_no_drops": false,
+    "response_worker_healthy": false,
+    "outbox_drained": false,
+    "clean_sensor_shutdown": false
+  }
+}

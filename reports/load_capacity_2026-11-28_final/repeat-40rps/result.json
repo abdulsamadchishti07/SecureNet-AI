@@ -1,0 +1,121 @@
+{
+  "profile": "dry-run",
+  "clients": 20,
+  "rps_per_client": 2,
+  "offered_requests_per_second": 40,
+  "duration_seconds": 20,
+  "status": "passed",
+  "recorded_at": "2026-11-28T11:33:16.350765+00:00",
+  "http": {
+    "scheduled": 800,
+    "started": 800,
+    "succeeded": 800,
+    "failed": 0,
+    "generator_shed": 0,
+    "success_rate": 1.0,
+    "measured_requests_per_second": 39.13806969983742,
+    "measured_successes_per_second": 39.13806969983742,
+    "latency_p50_seconds": 0.0005102619998069713,
+    "latency_p95_seconds": 0.000941437999244954,
+    "latency_p99_seconds": 0.00197514699993917
+  },
+  "interface_delta": {
+    "packets": 8069,
+    "bytes": 569248,
+    "dropped": 0,
+    "errors": 0
+  },
+  "interface_packets_per_second": 394.75635550998516,
+  "drain_seconds": 0.510594141999718,
+  "pipeline": {
+    "persisted_load_flows": 800,
+    "load_client_blocks": [],
+    "raw_labels": {
+      "BENIGN": 800
+    },
+    "outbox": {},
+    "stored_flows_per_successful_request": 1.0
+  },
+  "processing_delay": {
+    "samples": 800,
+    "p50_seconds": 0.197171,
+    "p95_seconds": 0.333023,
+    "max_seconds": 0.538239
+  },
+  "workload_seconds_observed": 20.440456213999823,
+  "response_summary": {
+    "mode": "dry_run",
+    "accepted": 801,
+    "dropped": 0,
+    "pending": 0,
+    "capacity": 1024,
+    "processed": 801,
+    "unlogged": 0,
+    "would_block": 0,
+    "would_unblock": 0,
+    "enforced_blocks": 0,
+    "enforced_unblocks": 0,
+    "api_forwarded": 801,
+    "api_failed": 0,
+    "api_command_poll_failed": 0,
+    "api_pending": 0,
+    "api_dead_letters": 0,
+    "notifications": {
+      "queued": 0,
+      "sent": 0,
+      "failed": 0,
+      "logged": 0,
+      "suppressed": 0,
+      "dropped": 0,
+      "abandoned": 0,
+      "pending": 0,
+      "in_flight": 0,
+      "enabled": false
+    },
+    "active_simulated_blocks": 0,
+    "active_enforced_blocks": 0,
+    "worker_failed": false,
+    "log_path": "/tmp/snload-5lpfxd85/w/alerts.jsonl"
+  },
+  "capture_queue_drops": 0,
+  "capture_socket": {
+    "packets_received": 8013,
+    "kernel_packet_drops": 0,
+    "startup_packets_received": 10,
+    "startup_kernel_packet_drops": 7,
+    "socket_rcvbuf_bytes": 8388608
+  },
+  "kernel_capture_socket_drops": 0,
+  "sensor_exit_code": 0,
+  "resource_guard_reached": false,
+  "resources": {
+    "peak_lab_rss_mb": 1020.70703125,
+    "minimum_available_mb": 3741.37109375,
+    "peak_sampled_outbox_pending": 21,
+    "components": {
+      "sensor": {
+        "peak_rss_mb": 262.1484375,
+        "cpu_percent_one_core": 83.83629452001855
+      },
+      "api": {
+        "peak_rss_mb": 207.6015625,
+        "cpu_percent_one_core": 22.17666222779961
+      },
+      "helper": {
+        "peak_rss_mb": 18.68359375,
+        "cpu_percent_one_core": 0.0
+      }
+    }
+  },
+  "criteria": {
+    "http_at_least_99_percent": true,
+    "generator_kept_up": true,
+    "stored_flows_cover_99_percent_of_successes": true,
+    "capture_queue_no_drops": true,
+    "kernel_capture_no_drops": true,
+    "response_queue_no_drops": true,
+    "response_worker_healthy": true,
+    "outbox_drained": true,
+    "clean_sensor_shutdown": true
+  }
+}

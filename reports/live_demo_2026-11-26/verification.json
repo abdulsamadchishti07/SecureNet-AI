@@ -1,0 +1,95 @@
+{
+  "browser_login": true,
+  "websocket_connected": true,
+  "enforced_block_visible": true,
+  "browser_unblock_acknowledged": true,
+  "local_webhook_received": true,
+  "normal_http_requests": 72,
+  "normal_http_successes": 72,
+  "browser_errors": [],
+  "recorded_at": "2026-11-26T17:52:58.895360+00:00",
+  "session_directory": "runtime/live-demo-t3wuooei",
+  "stored_alerts": 319,
+  "stored_block_states": {
+    "ROLLED_BACK": 1,
+    "UNBLOCKED": 3
+  },
+  "outbox_messages_after_teardown": 0,
+  "total_normal_http_requests": 217,
+  "total_normal_http_successes": 217,
+  "total_local_webhook_receipts": 3,
+  "scenario_results": [
+    {
+      "recorded_at": "2026-11-26T17:49:54.414534+00:00",
+      "vector": "PORTSCAN",
+      "source_ip": "192.168.10.20",
+      "target_ip": "10.220.0.10",
+      "forwarded_drop_verified": true,
+      "benign_client_unaffected": true,
+      "manual_unblock_recovered": true,
+      "enforced_label": "PORTSCAN",
+      "detection_source": "model",
+      "decision_reason": "repeated_high_score_flows",
+      "mitigation_latency_seconds": 0.674466,
+      "predicted_labels": {
+        "BENIGN": 1,
+        "PORTSCAN": 14
+      },
+      "status": "mitigated"
+    },
+    {
+      "recorded_at": "2026-11-26T17:51:07.678102+00:00",
+      "vector": "BRUTE_FORCE",
+      "source_ip": "192.168.10.21",
+      "target_ip": "10.220.0.10",
+      "forwarded_drop_verified": true,
+      "benign_client_unaffected": true,
+      "manual_unblock_recovered": true,
+      "enforced_label": "BRUTE_FORCE",
+      "detection_source": "rule",
+      "decision_reason": "rule:auth_burst",
+      "mitigation_latency_seconds": 3.794172,
+      "predicted_labels": {
+        "PORTSCAN": 17,
+        "BENIGN": 1
+      },
+      "status": "mitigated"
+    },
+    {
+      "recorded_at": "2026-11-26T17:52:00.177187+00:00",
+      "vector": "DOS",
+      "source_ip": "192.168.10.22",
+      "target_ip": "10.220.0.10",
+      "forwarded_drop_verified": true,
+      "benign_client_unaffected": true,
+      "manual_unblock_recovered": true,
+      "enforced_label": "DOS",
+      "detection_source": "rule",
+      "decision_reason": "rule:service_flood",
+      "mitigation_latency_seconds": 1.566518,
+      "predicted_labels": {
+        "PORTSCAN": 1,
+        "BENIGN": 48
+      },
+      "status": "mitigated"
+    },
+    {
+      "recorded_at": "2026-11-26T17:52:07.374013+00:00",
+      "recovery": {
+        "sigkill_rollback_recovered": true,
+        "startup_db_reconciled": true,
+        "sigterm_exit_code": 0
+      }
+    }
+  ],
+  "targeted_existing_tests_passed": 95,
+  "new_presentation_tests_passed": 3,
+  "final_source_sha256": {
+    "scripts/live_demo.py": "898d416096765b1570746758b94c999281f409166051d5b723ef74628fa01780",
+    "scripts/demo_live.sh": "fafa5f9c83751f259edec7f5484c8c1f2d72f15878d67ae8841963a2f6b4bc33",
+    "scripts/netns_virtual_rpi_gateway.py": "6ab1bcac69b090f08be93923f83fa6688505ede9c329127b8eec3a874ced972a",
+    "tests/test_live_demo.py": "2cbac4c0b605a8b16d7816ddc0cf3949b2e4fed89e1bcdb1877bdcec856b7726"
+  },
+  "default_gateway_compatibility": "ok",
+  "final_start_status_quit_smoke": "passed"
+}

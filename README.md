@@ -24,6 +24,161 @@ Detailed ML methodology, weekday results and limitations are in
 [the ML engine documentation](<docs/ML Engine/ML_ENGINE.md>).
 See the [documentation index](docs/README.md) for other references.
 
+---
+
+## Platform Support (Linux, macOS, Windows)
+
+The `.sh` scripts under `scripts/` are **Linux-only** helper wrappers because real firewall enforcement (`nftables` + `SO_PEERCRED` Unix sockets in [`backend/fw_helper.py`](backend/fw_helper.py)) and isolated multi-host labs (`unshare`, `ip netns`, `nft`) require Linux kernel features.
+
+| Feature                                              | Linux                         | macOS                             | Windows                                                   |
+| ---------------------------------------------------- | ----------------------------- | --------------------------------- | --------------------------------------------------------- |
+| **Backend API + React Dashboard**                    | Full (`uvicorn` or Docker)    | Full (`uvicorn`)                  | Full (`uvicorn` or WSL2)                                  |
+| **ML Training, Eval & Offline PCAP Prediction**      | Full                          | Full                              | Full                                                      |
+| **Live Capture (`-i <iface> --predict --respond`)**  | Full (`sudo` / `CAP_NET_RAW`) | Supported (`sudo`, e.g. `-i en0`) | Requires **Npcap** (or use **WSL2**)                      |
+| **Real Firewall Blocking (`--enforce`, `nftables`)** | Full                          | Not supported (`dry_run` only)    | Not supported natively (use **WSL2** / Linux VM)          |
+| **`./scripts/*.sh` (`demo_live.sh`, `netns_*.sh`)**  | Full                          | Run Python/npm commands directly  | Use **WSL2 (Ubuntu)** or run Python/npm commands directly |
+
+> **Docker note:** [`compose.yaml`](compose.yaml) uses `network_mode: host` to connect to a local PostgreSQL instance on Linux. On macOS or Windows, run the Python backend directly (`uvicorn`) or use WSL2.
+
+---
+
+## Setup & Quickstart
+
+### 1. Install Dependencies & Build Frontend
+
+**Linux / macOS:**
+
+```bash
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements-dev.txt
+npm --prefix frontend ci
+npm --prefix frontend run build
+```
+
+**Windows (PowerShell):**
+
+```powershell
+py -m venv .venv
+.venv\Scripts\python -m pip install -r requirements-dev.txt
+npm --prefix frontend ci
+npm --prefix frontend run build
+```
+
+### 2. Configure Database & Credentials (First-Time Setup)
+
+Use an explicit PostgreSQL URL (or SQLite for local testing) — see [the backend guide](docs/BACKEND.md):
+
+**Linux / macOS:**
+
+```bash
+.venv/bin/python -m backend.manage init-config --database-url "<your PostgreSQL URL>"
+.venv/bin/python -m backend.manage export-sensor-env runtime/sensor.env
+.venv/bin/python -m backend.manage migrate
+```
+
+**Windows (PowerShell):**
+
+```powershell
+.venv\Scripts\python -m backend.manage init-config --database-url "<your PostgreSQL URL>"
+.venv\Scripts\python -m backend.manage export-sensor-env runtime\sensor.env
+.venv\Scripts\python -m backend.manage migrate
+```
+
+### 3. Start the Backend & Dashboard
+
+**Linux / macOS:**
+
+```bash
+.venv/bin/python -m uvicorn backend.main:app --host 127.0.0.1 --port 8010 --workers 1 --no-access-log --log-level warning
+```
+
+**Windows (PowerShell):**
+
+```powershell
+.venv\Scripts\python -m uvicorn backend.main:app --host 127.0.0.1 --port 8010 --workers 1 --no-access-log --log-level warning
+```
+
+Open **`http://127.0.0.1:8010`** and sign in with the credentials stored locally in `runtime/admin-login.txt`.
+
+---
+
+## How to Run the ML Model
+
+By default, inference loads the **unified 7-class Random Forest** bundle (`ml_engine/models/unified_v1/inference_bundle.pkl`), classifying each flow as `BENIGN`, `BOTNET`, `BRUTE_FORCE`, `DDOS`, `DOS`, `PORTSCAN`, or `WEB_ATTACK`.
+
+### Option A — Predict on an Offline PCAP File (All OSes)
+
+```bash
+# Linux / macOS (Windows: replace .venv/bin/python with .venv\Scripts\python)
+.venv/bin/python -m sniffer.main -r path/to/capture.pcap --predict
+
+# With dry-run response policy & alert logging (writes to runtime/alerts.jsonl)
+.venv/bin/python -m sniffer.main -r path/to/capture.pcap --predict --respond
+```
+
+### Option B — Predict on Live Network Traffic (Dry-Run)
+
+```bash
+# Linux (auto-detects default interface via demo_up.sh, or pass -i wlan0 / -i eth0):
+./scripts/demo_up.sh --mode live-dry-run
+
+# Or run the sensor directly (Linux/macOS; replace wlan0 with en0 on macOS):
+sudo .venv/bin/python -m sniffer.main -i wlan0 -f "ip" --predict --respond --api-url http://127.0.0.1:8010
+```
+
+On **Windows** (with Npcap installed, from an Administrator PowerShell):
+
+```powershell
+.venv\Scripts\python -m sniffer.main -i "Wi-Fi" -f "ip" --predict --respond --api-url http://127.0.0.1:8010
+```
+
+### Option C — Programmatic Inference in Python (All OSes)
+
+```python
+from ml_engine import predict
+
+# Supply all 20 CIC-style flow features (see ml_engine/preprocess.py SELECTED_COLUMNS)
+result = predict(features)  # defaults to dataset="unified"
+# Returns: {"label": "PORTSCAN", "confidence": 0.99, ...}
+```
+
+### Option D — Evaluate or Retrain the Unified Model (All OSes)
+
+To inspect the existing unified model metrics without retraining:
+
+```bash
+.venv/bin/python -m ml_engine.evaluate --dataset unified
+```
+
+To preprocess and train a fresh unified model (after placing weekday CSVs in `dataset/raw/` and archiving any existing `ml_engine/models/unified_v1/`):
+
+```bash
+.venv/bin/python -m ml_engine.preprocess --dataset unified
+.venv/bin/python -m ml_engine.train --dataset unified
+.venv/bin/python -m ml_engine.evaluate --dataset unified
+```
+
+---
+
+## Linux Demo & Enforcement Workflows
+
+- **SOC Dashboard + Live Wi-Fi Dry-Run (`http://127.0.0.1:8010`, PostgreSQL, login in `runtime/admin-login.txt`):**
+  ```bash
+  ./scripts/demo_up.sh --mode live-dry-run   # live Wi-Fi capture (non-blocking)
+  ./scripts/demo_down.sh                      # stop sensor
+  ```
+- **Interactive Professor Presentation (`http://127.0.0.1:8011`, isolated 7-namespace `br-lan` router + `nftables` gateway + persistent SQLite DB):**
+  ```bash
+  ./scripts/demo_live.sh
+  ```
+  Reopens the selected session directory and its stored events, audit records, and credentials across restarts. Read the printed `login.txt` path. Use `--state-dir` for an earlier session or `--new-session` for a separate history. Supports individual lab attacks (`scan`, `brute`, `dos`) and simultaneous multi-lab attacks (`all`) while two benign LAN hosts browse concurrently.
+- **Automated 3-Namespace Virtual Raspberry Pi Verification:**
+  ```bash
+  ./scripts/netns_virtual_rpi_gateway.sh --require-all-detected
+  ```
+
+See [the Demonstration Runbook](docs/DEMO_RUNBOOK.md) for full step-by-step walkthroughs.
+
 ## Tests
 
 Install development dependencies and run the unified pytest suite:
@@ -144,9 +299,9 @@ results without rewriting outputs, open the saved README/JSON directly.
 Tuesday reuses the corrected 20-feature pipeline with grouped partitions,
 training-only transformations and balanced training class weights.
 
-| Model label | Raw labels |
-| --- | --- |
-| `BENIGN` | BENIGN |
+| Model label       | Raw labels                       |
+| ----------------- | -------------------------------- |
+| `BENIGN`          | BENIGN                           |
 | `FTP_BRUTE_FORCE` | FTP-Patator, including Attempted |
 | `SSH_BRUTE_FORCE` | SSH-Patator, including Attempted |
 
@@ -180,13 +335,13 @@ omitting the dataset now selects the unified candidate. See `reports/tuesday/REA
 Wednesday uses the same 20 features, grouped train/validation/test partitions,
 training-only scaling and class weights as the corrected Friday/Thursday runs.
 
-| Model label | Raw labels |
-| --- | --- |
-| `BENIGN` | BENIGN |
-| `DOS_GOLDENEYE` | DoS GoldenEye, including Attempted |
-| `DOS_HULK` | DoS Hulk, including Attempted |
+| Model label        | Raw labels                            |
+| ------------------ | ------------------------------------- |
+| `BENIGN`           | BENIGN                                |
+| `DOS_GOLDENEYE`    | DoS GoldenEye, including Attempted    |
+| `DOS_HULK`         | DoS Hulk, including Attempted         |
 | `DOS_SLOWHTTPTEST` | DoS Slowhttptest, including Attempted |
-| `DOS_SLOWLORIS` | DoS Slowloris, including Attempted |
+| `DOS_SLOWLORIS`    | DoS Slowloris, including Attempted    |
 
 Heartbleed is explicitly excluded: the source has only 11 rows in one connection
 group, insufficient for an independent grouped train/validation/test evaluation.
@@ -219,12 +374,12 @@ the unified candidate, including the sniffer CLI's `--predict`.
 Thursday uses the same 20 features and connection-group split strategy as Friday,
 with an explicit label policy in `ml_engine/datasets.py`:
 
-| Model label | Raw labels |
-| --- | --- |
-| `BENIGN` | BENIGN |
-| `PORTSCAN` | Infiltration - Portscan |
+| Model label       | Raw labels                                    |
+| ----------------- | --------------------------------------------- |
+| `BENIGN`          | BENIGN                                        |
+| `PORTSCAN`        | Infiltration - Portscan                       |
 | `WEB_BRUTE_FORCE` | Web Attack - Brute Force, including Attempted |
-| `WEB_XSS` | Web Attack - XSS, including Attempted |
+| `WEB_XSS`         | Web Attack - XSS, including Attempted         |
 
 This baseline explicitly excludes Infiltration (including Attempted) and Web
 Attack - SQL Injection (including Attempted), because of limited support. Audits

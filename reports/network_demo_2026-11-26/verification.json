@@ -1,0 +1,40 @@
+{
+  "recorded_at": "2026-11-26T18:55:44.415731+00:00",
+  "session_directory": "runtime/live-demo-g9a9lw_n",
+  "simultaneous_runs": 2,
+  "scenario_mitigations": 6,
+  "normal_probes_during_scenarios": 42,
+  "normal_successes_during_scenarios": 42,
+  "database_alert_count": 872,
+  "audit_count_matches_database": true,
+  "stored_sources": {
+    "192.168.10.10": 401,
+    "192.168.10.11": 277,
+    "192.168.10.20": 52,
+    "192.168.10.21": 39,
+    "192.168.10.22": 103
+  },
+  "stored_block_states": {
+    "ROLLED_BACK": 1,
+    "UNBLOCKED": 6
+  },
+  "outbox_message_states": [],
+  "recovery": {
+    "sigkill_rollback_recovered": true,
+    "startup_db_reconciled": true,
+    "sigterm_exit_code": 0
+  },
+  "duplicate_session_rejected": true,
+  "pytest": {
+    "passed": 508,
+    "skipped": 1,
+    "seconds": 79.56
+  },
+  "source_sha256": {
+    "scripts/live_demo.py": "9045ce6f2bb6f2fea20665dbdfe4bc3b9e0c1c85907f49bff0991401850fa451",
+    "scripts/netns_multi_attack_lab.py": "bbd4c648374130aff7288609bb4da0722c5f5cc711aa17421e58431b70a5a7f1",
+    "scripts/netns_virtual_rpi_gateway.py": "725757264916addeb0e2a7f490e201a15c61a1572143e69637c3f3dda9345ddd",
+    "tests/test_live_demo.py": "3e41cb47a461d6afe5b0fb570a7e6f3a0cd9294e3c55933b73f26dc6b1433e35",
+    "tests/test_sniffer.py": "e54d6ba8a772f5a63db22d1166f55a11670d50173986549486053738aa2321a6"
+  }
+}

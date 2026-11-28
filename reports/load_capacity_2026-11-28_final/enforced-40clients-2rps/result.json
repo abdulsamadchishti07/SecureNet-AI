@@ -1,0 +1,120 @@
+{
+  "profile": "enforced",
+  "clients": 40,
+  "rps_per_client": 2,
+  "offered_requests_per_second": 80,
+  "duration_seconds": 20,
+  "status": "limit_observed",
+  "recorded_at": "2026-11-28T11:22:55.825481+00:00",
+  "attacks_under_load": {
+    "status": "error",
+    "error": "RuntimeError: Lab readiness/acknowledgement deadline exceeded"
+  },
+  "http": {
+    "scheduled": 1600,
+    "started": 1600,
+    "succeeded": 1600,
+    "failed": 0,
+    "generator_shed": 0,
+    "success_rate": 1.0,
+    "measured_requests_per_second": 42.62802926661248,
+    "measured_successes_per_second": 42.62802926661248,
+    "latency_p50_seconds": 0.0005099829995742766,
+    "latency_p95_seconds": 0.0008528730004400131,
+    "latency_p99_seconds": 0.0019074680003541289
+  },
+  "interface_delta": {
+    "packets": 17799,
+    "bytes": 1252786,
+    "dropped": 0,
+    "errors": 0
+  },
+  "interface_packets_per_second": 474.21018307277217,
+  "drain_seconds": 15.429415876999883,
+  "pipeline": {
+    "persisted_load_flows": 1270,
+    "load_client_blocks": [],
+    "raw_labels": {
+      "BENIGN": 1269,
+      "PORTSCAN": 1
+    },
+    "outbox": {},
+    "stored_flows_per_successful_request": 0.79375
+  },
+  "processing_delay": {
+    "samples": 1270,
+    "p50_seconds": 6.100012,
+    "p95_seconds": 7.838803,
+    "max_seconds": 8.078499
+  },
+  "workload_seconds_observed": 37.533989431999544,
+  "response_summary": {
+    "mode": "enforced",
+    "accepted": 1439,
+    "dropped": 0,
+    "pending": 0,
+    "capacity": 1024,
+    "processed": 1439,
+    "unlogged": 0,
+    "would_block": 0,
+    "would_unblock": 0,
+    "enforced_blocks": 3,
+    "enforced_unblocks": 3,
+    "api_forwarded": 1444,
+    "api_failed": 0,
+    "api_command_poll_failed": 0,
+    "api_pending": 0,
+    "api_dead_letters": 0,
+    "notifications": {
+      "queued": 0,
+      "sent": 0,
+      "failed": 0,
+      "logged": 0,
+      "suppressed": 0,
+      "dropped": 0,
+      "abandoned": 0,
+      "pending": 0,
+      "in_flight": 0,
+      "enabled": false
+    },
+    "active_simulated_blocks": 0,
+    "active_enforced_blocks": 0,
+    "worker_failed": false,
+    "log_path": "/tmp/snload-1x_q5db0/w/alerts.jsonl"
+  },
+  "capture_queue_drops": 3265,
+  "kernel_capture_socket_drops": null,
+  "sensor_exit_code": 0,
+  "resource_guard_reached": false,
+  "resources": {
+    "peak_lab_rss_mb": 1565.3984375,
+    "minimum_available_mb": 3647.19140625,
+    "peak_sampled_outbox_pending": 606,
+    "components": {
+      "sensor": {
+        "peak_rss_mb": 300.75390625,
+        "cpu_percent_one_core": 62.59334602036879
+      },
+      "api": {
+        "peak_rss_mb": 208.3671875,
+        "cpu_percent_one_core": 19.594281717282215
+      },
+      "helper": {
+        "peak_rss_mb": 18.71875,
+        "cpu_percent_one_core": 0.03611849164475984
+      }
+    }
+  },
+  "criteria": {
+    "http_at_least_99_percent": true,
+    "generator_kept_up": true,
+    "stored_flows_cover_99_percent_of_successes": false,
+    "capture_queue_no_drops": false,
+    "response_queue_no_drops": true,
+    "response_worker_healthy": true,
+    "outbox_drained": true,
+    "clean_sensor_shutdown": true,
+    "zero_benign_blocks": true,
+    "attacks_mitigated_under_load": false
+  }
+}

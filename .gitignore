@@ -56,3 +56,18 @@ Thumbs.db
 node_modules/
 frontend/dist/
 *.tsbuildinfo
+
+# Ephemeral load-test scratch artifacts
+reports/load_capacity_*/**/alerts.jsonl
+reports/load_capacity_*/**/client-*.json
+reports/load_capacity_*/**/resources.json
+reports/load_capacity_*/**/socket-statistics.json
+reports/load_capacity_*/**/rpi_passwords_*.txt
+reports/load_capacity_*/**/.cache/
+reports/load_capacity_*/**/.config/
+reports/load_capacity_*/**/*.lock
+reports/load_capacity_2026-11-28/
+reports/load_capacity_2026-11-28_verified/
+!reports/load_capacity_*/stages.csv
+
+.rederive

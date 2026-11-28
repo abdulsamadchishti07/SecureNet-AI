@@ -2,14 +2,18 @@
   "schema_version": 1,
   "status": "ok",
   "topology": {
-    "mode": "virtual_raspberry_pi_inline_gateway",
+    "mode": "virtual_raspberry_pi_inline_gateway_bridge",
     "namespaces": [
-      "client (192.168.10.0/24)",
-      "gateway (eth-lan 192.168.10.1 / eth-wan 10.220.0.1)",
-      "victim (10.220.0.10)"
+      "benign-1 (192.168.10.10/24)",
+      "benign-2 (192.168.10.11/24)",
+      "lab-scan (192.168.10.20/24)",
+      "lab-brute (192.168.10.21/24)",
+      "lab-dos (192.168.10.22/24)",
+      "gateway (br-lan 192.168.10.1/24 / eth-wan 10.220.0.1/24)",
+      "victim (10.220.0.10/24)"
     ],
     "nftables_hook": "forward",
-    "capture_interface": "eth-lan"
+    "capture_interface": "br-lan"
   },
   "scenarios": [
     {
@@ -22,10 +26,9 @@
       "enforced_label": "PORTSCAN",
       "detection_source": "model",
       "decision_reason": "repeated_high_score_flows",
-      "mitigation_latency_seconds": 0.533846,
+      "mitigation_latency_seconds": 0.641045,
       "predicted_labels": {
-        "BENIGN": 1,
-        "PORTSCAN": 10
+        "PORTSCAN": 16
       },
       "status": "mitigated"
     },
@@ -39,9 +42,9 @@
       "enforced_label": "BRUTE_FORCE",
       "detection_source": "rule",
       "decision_reason": "rule:auth_burst",
-      "mitigation_latency_seconds": 3.742457,
+      "mitigation_latency_seconds": 3.697702,
       "predicted_labels": {
-        "PORTSCAN": 17
+        "PORTSCAN": 18
       },
       "status": "mitigated"
     },
@@ -55,19 +58,78 @@
       "enforced_label": "DOS",
       "detection_source": "rule",
       "decision_reason": "rule:service_flood",
-      "mitigation_latency_seconds": 1.371176,
+      "mitigation_latency_seconds": 0.546234,
       "predicted_labels": {
-        "PORTSCAN": 2,
-        "BENIGN": 48
+        "BENIGN": 50
       },
       "status": "mitigated"
     }
   ],
-  "recorded_at": "2026-11-26T14:20:48.531970+00:00",
+  "recorded_at": "2026-11-28T12:03:02.332840+00:00",
   "source_hashes": {
-    "scripts/netns_virtual_rpi_gateway.py": "1a77e92ff65325df8d74df7f91172e2a8a417bdd8c5f134fc24d927afc6b02a4",
+    "scripts/netns_virtual_rpi_gateway.py": "03d8f091ce42733be01f73a5788fe4fe8c5b4dfad4627776c26bab60da52555c",
     "scripts/netns_virtual_rpi_gateway.sh": "af66950cddc2a9ca3dd3e9ab3fe378ce37cad3efaaf675e2d3453a717d5803f0",
     "ml_engine/models/unified_v1/inference_bundle.pkl": "5e8fcee635593d6917cf573284ac137797768f37db33bc3ae6501d7f9fe1f3d6"
+  },
+  "simultaneous_multi_lab": {
+    "mode": "simultaneous_all_labs",
+    "concurrent_attack_labs": 3,
+    "benign_hosts_unaffected": true,
+    "benign_http_probes": {
+      "192.168.10.10": {
+        "ok": 11,
+        "total": 11
+      },
+      "192.168.10.11": {
+        "ok": 11,
+        "total": 11
+      }
+    },
+    "vectors": [
+      {
+        "vector": "PORTSCAN",
+        "source_ip": "192.168.10.20",
+        "enforced_label": "PORTSCAN",
+        "detection_source": "model",
+        "decision_reason": "repeated_high_score_flows",
+        "predicted_labels": {
+          "PORTSCAN": 14
+        },
+        "forwarded_drop_verified": true,
+        "manual_unblock_recovered": true,
+        "mitigation_latency_seconds": 0.624701,
+        "status": "mitigated"
+      },
+      {
+        "vector": "BRUTE_FORCE",
+        "source_ip": "192.168.10.21",
+        "enforced_label": "BRUTE_FORCE",
+        "detection_source": "rule",
+        "decision_reason": "rule:auth_burst",
+        "predicted_labels": {
+          "PORTSCAN": 18
+        },
+        "forwarded_drop_verified": true,
+        "manual_unblock_recovered": true,
+        "mitigation_latency_seconds": 3.620333,
+        "status": "mitigated"
+      },
+      {
+        "vector": "DOS",
+        "source_ip": "192.168.10.22",
+        "enforced_label": "DOS",
+        "detection_source": "rule",
+        "decision_reason": "rule:service_flood",
+        "predicted_labels": {
+          "BENIGN": 50
+        },
+        "forwarded_drop_verified": true,
+        "manual_unblock_recovered": true,
+        "mitigation_latency_seconds": 0.97632,
+        "status": "mitigated"
+      }
+    ],
+    "status": "mitigated"
   },
   "recovery": {
     "sigkill_rollback_recovered": true,

@@ -46,6 +46,7 @@ Start the FastAPI backend (if not already running on `127.0.0.1:8010`) and repla
 ```
 
 What `./scripts/demo_up.sh` does:
+
 1. Parses and validates demo mode/capture arguments up front (failing with exit status `2` on invalid combinations).
 2. Verifies `backend/.env`, `frontend/dist/index.html`, and `runtime/sensor.env` (`0600`), then runs `.venv/bin/python -m backend.manage migrate`.
 3. Starts or reuses `uvicorn backend.main:app` on `http://127.0.0.1:8010` (`--no-access-log --log-level warning`).
@@ -53,6 +54,7 @@ What `./scripts/demo_up.sh` does:
 5. Launches `sniffer.main` with `--linger-seconds 300` (default) and verifies sensor readiness; if startup fails, prints the trailing sensor log, stops any backend it started, removes PID files, and exits `1`.
 
 ### Interactive UI Walkthrough
+
 1. Open `http://127.0.0.1:8010` and sign in with your administrator account.
 2. Observe **Total Events**, **Threats Detected**, **Simulated Blocks (`1`)**, and the live **Alerts Feed**.
 3. Click **Inspect event** on any `PORTSCAN` row to verify the 20 flow features, model SHA-256 provenance, and capture/observation timestamps.
@@ -60,9 +62,11 @@ What `./scripts/demo_up.sh` does:
 5. Within ~1 second, the lingering sensor polls `/api/sensor/commands`, acknowledges the unblock, and transitions the record to the **Unblocked** tab.
 
 ### Clean Teardown & Outbox Verification
+
 ```bash
 ./scripts/demo_down.sh
 ```
+
 `./scripts/demo_down.sh` sends `SIGTERM` to the lingering sensor (triggering orderly `sniffer.main` shutdown drain/reconciliation with exit status `0`), prints the durable outbox status (`{"pending": 0, "failed": 0}`), and stops the demo API process if `demo_up.sh` started it.
 
 ---
@@ -76,6 +80,7 @@ To verify real kernel `nftables` packet drops, manual unblock recovery, and cras
 ```
 
 What [`scripts/netns_lab_demo.sh`](../scripts/netns_lab_demo.sh) does:
+
 1. Creates two separate Linux network namespaces (`sensor` and `attacker`) linked by a `veth` pair (`veth-sensor` `10.200.0.1/24` in the sensor namespace ↔ `veth-attk` `10.200.0.2/24` in the attacker namespace).
 2. Starts an isolated SQLite FastAPI backend, `/usr/bin/python3 -I backend/fw_helper.py` (`--protect 10.200.0.1/32 --lease-seconds 5`), and live `.venv/bin/python -m sniffer.main -i veth-sensor --predict --respond --enforce`.
 3. Verifies baseline TCP and ICMP reachability from attacker (`10.200.0.2`) to sensor (`10.200.0.1`), then sends a live TCP SYN portscan (`8081..8083`), confirms `PORTSCAN` classification and kernel packet drops (`TCP` and `ICMP` blocked), and proves `POST /api/firewall/unblock/10.200.0.2` restores connectivity.
@@ -177,26 +182,31 @@ npm --prefix frontend run build
 ./scripts/demo_live.sh
 ```
 
-Open `http://127.0.0.1:8011`. The terminal prints a private session directory under
-`runtime/live-demo-*`. Read its `login.txt` locally to sign in. Each presentation
-generates a random password and independent signing and sensor keys. The dashboard
-uses a temporary SQLite database for this demonstration.
+Open `http://127.0.0.1:8011`. The terminal prints the selected session directory
+and its private `login.txt`. The default command reopens the same session, including
+its database, audit files, process logs, and credentials. On the first upgrade from
+the old disposable demo, it selects the most recently modified earlier session
+with a database and login file. Subsequent launches follow `runtime/live-demo-current.json`.
+Use `--state-dir runtime/live-demo-OLDER` to reopen a specific earlier session.
+Use `--new-session` to create and select a separate history while retaining older files.
 
-The presentation creates the inline gateway topology from section 6 and relays its
-HTTP and WebSocket connections to the host's loopback port through a private Unix
-socket. Normal HTTP requests run once per second throughout the session. All traffic
-generators retain the gateway lab's fixed targets and namespace checks.
+The presentation creates a 7-namespace inline router bridge (`br-lan` `192.168.10.1/24`
+connecting 5 separate host namespaces: `benign-1` `.10`, `benign-2` `.11`, `lab-scan` `.20`,
+`lab-brute` `.21`, `lab-dos` `.22`, routed via `eth-wan` to `victim` `10.220.0.10`) and
+relays HTTP and WebSocket connections to the host's loopback port. Normal HTTP requests
+from both benign LAN hosts run continuously throughout the session.
 
 Use these terminal commands while projecting the dashboard.
 
-| Command | What to show |
-| --- | --- |
-| `status` | Current event totals, active blocks, normal TCP access, and the real nftables table. |
-| `scan` | A live port scan, a new alert, its ML source, and an active enforced block. |
-| `brute` | Failed FTP logins and the auth-burst rule. Inspect the raw ML label as well. |
-| `dos` | Bounded concurrent HTTP traffic and the service-flood rule. |
-| `recovery` | Sensor crash, watchdog recovery, startup reconciliation, and clean shutdown. This ends the session. |
-| `quit` | Clean teardown while retaining the session's evidence files. |
+| Command    | What to show                                                                                                                                                      |
+| ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `status`   | Current event totals, active blocks, normal TCP access (`benign-1` & `benign-2`), and the real nftables table.                                                    |
+| `scan`     | Dedicated `lab-scan` (`192.168.10.20`) port scan, ML detection, and enforced forward block.                                                                       |
+| `brute`    | Dedicated `lab-brute` (`192.168.10.21`) FTP `hydra` attack and `rule:auth_burst` block.                                                                           |
+| `dos`      | Dedicated `lab-dos` (`192.168.10.22`) concurrent HTTP flood and `rule:service_flood` block.                                                                       |
+| `all`      | **Concurrent multi-client test:** `lab-scan`, `lab-brute`, and `lab-dos` attack all at once while `benign-1` and `benign-2` run normal HTTP probes. Inspect the measured success and failure counts. |
+| `recovery` | Sensor crash, watchdog recovery, startup reconciliation, and clean shutdown. This ends the session.                                                               |
+| `quit`     | Clean teardown while retaining persistent logs and SQLite history for the next start.                                                                             |
 
 After each scenario blocks its source, the terminal pauses. Open **Response** and
 show the attacker IP with mode `enforced`. Click **Request unblock**, open the
@@ -204,6 +214,10 @@ show the attacker IP with mode `enforced`. Click **Request unblock**, open the
 The lab verifies restored traffic. Pressing Enter without using the UI asks the lab
 to request unblock through its API. Blocks expire after 15 minutes, and the
 presentation namespaces have a one-hour lifetime.
+
+For `all`, the lab pauses with three attacker sources blocked. After each UI
+unblock, return to the **Active** tab to select the next source. When all three
+acknowledgements have arrived, press Enter in the terminal.
 
 Use a second terminal to show evidence as it arrives. Substitute the directory
 printed by the presentation.
@@ -231,3 +245,39 @@ If port 8011 is occupied, choose another loopback port with
 `./scripts/demo_live.sh --port 8012`. Ctrl+C requests teardown. Before presenting,
 rehearse `scan`, `brute`, `dos`, and `recovery` once and inspect every result.
 
+## 8. Network coverage and larger tests
+
+The capture interface determines which devices are visible. The gateway lab
+captures IPv4 traffic on `br-lan` across the five separate LAN client namespaces.
+Flows are grouped by source, destination, protocol, and ports. The sensor can
+therefore process multiple clients through one interface.
+
+```text
+Scan client -----+
+Brute client ----+
+DoS client ------+-- LAN bridge -- SecureNet gateway -- Server
+Normal client 1 -+
+Normal client 2 -+
+```
+
+For an owned physical network, routed traffic must traverse the Linux gateway
+where enforcement runs. Capture on the LAN side retains individual client
+addresses before outbound NAT. Monitoring an ordinary laptop interface sees
+traffic delivered to that interface. Same-subnet traffic switched directly
+between other devices needs a capture feed from a mirrored switch port, a TAP,
+or a suitably placed bridge. A copied capture feed supplies visibility, while
+blocking still requires control of the forwarding device.
+
+Current feature extraction supports unfragmented IPv4 flows. IPv6, fragmented
+traffic, and encrypted application contents require additional handling. The
+dashboard stores flow detections and response records. Full packet retention
+requires a separately enabled packet recorder.
+
+The `all` command tests three simultaneous attack sources and two normal clients.
+It records per-source decisions, verified forwarding loss, manual recovery, and
+both normal clients' HTTP success and failure counts. This is a bounded concurrency
+test. Establishing a larger-network capacity requires controlled measurements of
+packets and flows per second, processing delay, capture drops, active-flow memory,
+outbox backlog, false blocks, and normal service availability at increasing loads.
+The active flow table currently relies on timeouts and still needs a separate
+capacity evaluation. Keep these larger tests within the private lab.

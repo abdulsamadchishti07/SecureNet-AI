@@ -1,0 +1,76 @@
+{
+  "schema_version": 1,
+  "status": "ok",
+  "topology": {
+    "mode": "virtual_raspberry_pi_inline_gateway",
+    "namespaces": [
+      "client (192.168.10.0/24)",
+      "gateway (eth-lan 192.168.10.1 / eth-wan 10.220.0.1)",
+      "victim (10.220.0.10)"
+    ],
+    "nftables_hook": "forward",
+    "capture_interface": "eth-lan"
+  },
+  "scenarios": [
+    {
+      "vector": "PORTSCAN",
+      "source_ip": "192.168.10.20",
+      "target_ip": "10.220.0.10",
+      "forwarded_drop_verified": true,
+      "benign_client_unaffected": true,
+      "manual_unblock_recovered": true,
+      "enforced_label": "PORTSCAN",
+      "detection_source": "model",
+      "decision_reason": "repeated_high_score_flows",
+      "mitigation_latency_seconds": 0.639893,
+      "predicted_labels": {
+        "BENIGN": 1,
+        "PORTSCAN": 14
+      },
+      "status": "mitigated"
+    },
+    {
+      "vector": "BRUTE_FORCE",
+      "source_ip": "192.168.10.21",
+      "target_ip": "10.220.0.10",
+      "forwarded_drop_verified": true,
+      "benign_client_unaffected": true,
+      "manual_unblock_recovered": true,
+      "enforced_label": "BRUTE_FORCE",
+      "detection_source": "rule",
+      "decision_reason": "rule:auth_burst",
+      "mitigation_latency_seconds": 3.820988,
+      "predicted_labels": {
+        "PORTSCAN": 17
+      },
+      "status": "mitigated"
+    },
+    {
+      "vector": "DOS",
+      "source_ip": "192.168.10.22",
+      "target_ip": "10.220.0.10",
+      "forwarded_drop_verified": true,
+      "benign_client_unaffected": true,
+      "manual_unblock_recovered": true,
+      "enforced_label": "DOS",
+      "detection_source": "rule",
+      "decision_reason": "rule:service_flood",
+      "mitigation_latency_seconds": 1.364068,
+      "predicted_labels": {
+        "BENIGN": 49
+      },
+      "status": "mitigated"
+    }
+  ],
+  "recorded_at": "2026-11-26T17:52:27.840686+00:00",
+  "source_hashes": {
+    "scripts/netns_virtual_rpi_gateway.py": "6ab1bcac69b090f08be93923f83fa6688505ede9c329127b8eec3a874ced972a",
+    "scripts/netns_virtual_rpi_gateway.sh": "af66950cddc2a9ca3dd3e9ab3fe378ce37cad3efaaf675e2d3453a717d5803f0",
+    "ml_engine/models/unified_v1/inference_bundle.pkl": "5e8fcee635593d6917cf573284ac137797768f37db33bc3ae6501d7f9fe1f3d6"
+  },
+  "recovery": {
+    "sigkill_rollback_recovered": true,
+    "startup_db_reconciled": true,
+    "sigterm_exit_code": 0
+  }
+}

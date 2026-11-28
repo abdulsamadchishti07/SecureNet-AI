@@ -1,0 +1,13 @@
+{
+  "same_credentials": true,
+  "same_signing_and_sensor_keys": true,
+  "legacy_event_visible_via_api": true,
+  "previous_run_event_visible_via_api": true,
+  "count_before": 203,
+  "count_after": 494,
+  "session_directory": "runtime/live-demo-g9a9lw_n",
+  "browser_refresh_session_survives_restart": true,
+  "unblock_history_visible_after_restart": true,
+  "dashboard_total_after_second_restart": 812,
+  "browser_errors": []
+}
