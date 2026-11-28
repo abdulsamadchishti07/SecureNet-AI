@@ -10,6 +10,7 @@ generating exporter and source-capture parity remain unverified. Current rules:
 """
 
 from collections import namedtuple
+import struct
 
 from scapy.layers.inet import ICMP, IP, TCP, UDP
 
@@ -20,8 +21,72 @@ FIN1, FIN2, READY = "first_fin", "second_fin", "ready_for_termination"
 Packet = namedtuple("Packet", "ts src sport dst dport proto length flags icmp")
 
 
+def parse_raw_frame(link_type, raw, ts):
+    """Fast stdlib parser for raw L2/L3 frames matching parse(pkt) semantics."""
+    n = len(raw)
+    if link_type == "Ether":
+        if n < 14:
+            return None
+        eth_type, offset = (raw[12] << 8) | raw[13], 14
+        while eth_type in (0x8100, 0x88A8):
+            if n < offset + 4:
+                return None
+            eth_type = (raw[offset + 2] << 8) | raw[offset + 3]
+            offset += 4
+        if eth_type != 0x0800:
+            return None
+    elif link_type == "CookedLinux":
+        if n < 16 or ((raw[14] << 8) | raw[15]) != 0x0800:
+            return None
+        offset = 16
+    elif link_type == "CookedLinuxV2":
+        if n < 20 or ((raw[0] << 8) | raw[1]) != 0x0800:
+            return None
+        offset = 20
+    elif link_type in ("Raw", "IP"):
+        offset = 0
+    else:
+        return None
+    if n < offset + 20 or (raw[offset] >> 4) != 4:
+        return None
+    ihl = (raw[offset] & 0x0F) * 4
+    if ihl < 20 or n < offset + ihl:
+        return None
+    flags_frag = (raw[offset + 6] << 8) | raw[offset + 7]
+    if flags_frag & 0x3FFF:
+        return None
+    total_len = ((raw[offset + 2] << 8) | raw[offset + 3]) or (n - offset)
+    proto = raw[offset + 9]
+    src = f"{raw[offset + 12]}.{raw[offset + 13]}.{raw[offset + 14]}.{raw[offset + 15]}"
+    dst = f"{raw[offset + 16]}.{raw[offset + 17]}.{raw[offset + 18]}.{raw[offset + 19]}"
+    l4 = offset + ihl
+    sport = dport = flags = length = 0
+    icmp = None
+    if proto == 6:
+        if n < l4 + 20:
+            return None
+        sport, dport = struct.unpack_from("!HH", raw, l4)
+        dataofs = ((raw[l4 + 12] >> 4) or 5) * 4
+        flags = raw[l4 + 13]
+        length = max(total_len - ihl - dataofs, 0)
+    elif proto == 17:
+        if n < l4 + 8:
+            return None
+        sport, dport = struct.unpack_from("!HH", raw, l4)
+        length = max(total_len - ihl - 8, 0)
+    elif proto == 1:
+        if n < l4 + 2:
+            return None
+        icmp = (raw[l4], raw[l4 + 1])
+    else:
+        proto = 0
+    return Packet(round(ts * 1_000_000), src, sport, dst, dport, proto, length, flags, icmp)
+
+
 def parse(pkt):
-    """Scapy packet -> Packet, or None for non-IPv4 or fragmented traffic."""
+    """Scapy packet or raw frame tuple -> Packet, or None for non-IPv4 or fragmented traffic."""
+    if isinstance(pkt, tuple) and len(pkt) == 3:
+        return parse_raw_frame(*pkt)
     ip = pkt.getlayer(IP)
     if ip is None or ip.frag or ip.flags.MF:
         return None

@@ -26,8 +26,8 @@ from backend.database import create_database_engine, get_db, init_db, sessions_f
 from backend.firewall import PROTECTED_CIDRS
 from backend.models import BlockedIP, RefreshSession, User
 from backend.realtime import ConnectionManager, WebSocketTickets
-from backend.schemas import (AlertIngest, CommandAck, FirewallActionIn, ReconcileIn, RefreshRequest,
-                             RULE_REASON_THREAT, UserOut, UserRegister)
+from backend.schemas import (AlertIngest, AlertIngestBatch, CommandAck, FirewallActionIn, ReconcileIn,
+                             RefreshRequest, RULE_REASON_THREAT, UserOut, UserRegister)
 from backend.service import AlertService, ConflictError, MissingRecordError
 
 
@@ -207,6 +207,21 @@ def create_app(configuration=None, engine=None, frontend_dir=None):
                 "type": "detection", "action": alert.decision_action, "mode": mode}))
         return {"status": "ingested" if result.created else "already_ingested",
                 "event_id": alert.event_id, "alert_id": alert.id}
+
+    @application.post("/api/alerts/ingest-batch", status_code=200)
+    async def ingest_batch(payload: AlertIngestBatch,
+                           db: Session = Depends(get_db), sensor_id=Depends(require_sensor)):
+        results = await run_in_threadpool(AlertService.record_detection_batch, db, payload.events, sensor_id)
+        output = []
+        for item, result in zip(payload.events, results):
+            alert = result.alert
+            if result.created:
+                mode = item.firewall.mode if item.firewall else "dry_run"
+                application.state.ws_manager.broadcast(jsonable_encoder({**alert_view(alert),
+                    "type": "detection", "action": alert.decision_action, "mode": mode}))
+            output.append({"status": "ingested" if result.created else "already_ingested",
+                           "event_id": alert.event_id, "alert_id": alert.id})
+        return {"results": output}
 
     @application.get("/api/firewall/blocked")
     def blocked(status: Literal["ACTIVE", "EXPIRY_PENDING", "UNBLOCK_REQUESTED", "EXPIRED", "UNBLOCKED", "ROLLED_BACK"] = "ACTIVE",

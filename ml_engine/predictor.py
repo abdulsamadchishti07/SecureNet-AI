@@ -101,6 +101,9 @@ def _load_model(dataset=DEFAULT_INFERENCE_DATASET, *, expected_sha256=None):
         # ponytail: training n_jobs>1 adds joblib dispatch overhead on single-flow inference.
         if hasattr(bundle["model"], "n_jobs"):
             bundle["model"].n_jobs = 1
+        bundle["_class_names"] = tuple(
+            str(name) for name in bundle["label_encoder"].inverse_transform(bundle["model"].classes_.astype(int))
+        )
         bundle["_artifact_sha256"] = actual_sha256
         if dataset == "friday":
             _bundle = bundle
@@ -140,11 +143,13 @@ def predict_batch(features_list, dataset=DEFAULT_INFERENCE_DATASET):
         return []
     matrix = _feature_matrix(features_list)
     bundle = _load_model(dataset)
-    model, scaler, encoder = bundle["model"], bundle["scaler"], bundle["label_encoder"]
+    model, scaler = bundle["model"], bundle["scaler"]
     scaled = scaler.transform(matrix)
     probabilities = model.predict_proba(scaled)
-    class_names = encoder.inverse_transform(model.classes_.astype(int))
-    labels = class_names[np.argmax(probabilities, axis=1)]
+    class_names = bundle.get("_class_names") or tuple(
+        str(name) for name in bundle["label_encoder"].inverse_transform(model.classes_.astype(int))
+    )
+    labels = [class_names[idx] for idx in np.argmax(probabilities, axis=1)]
     results = []
     for label, row in zip(labels, probabilities):
         label = str(label)

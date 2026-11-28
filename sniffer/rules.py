@@ -24,7 +24,7 @@ class ResponsePolicy:
     def __init__(self, confidence=0.90, min_flows=3, window_seconds=60,
                  max_sources=4096, clock=time.monotonic, clock_mode="monotonic",
                  burst_rules=True, auth_burst_flows=10, flood_burst_flows=30,
-                 burst_window_seconds=10.0):
+                 burst_window_seconds=10.0, flood_burst_window_seconds=None):
         if clock_mode not in ("monotonic", "event_time"):
             raise ValueError("clock_mode must be monotonic or event_time")
         if not isinstance(burst_rules, bool):
@@ -33,6 +33,12 @@ class ResponsePolicy:
         self.confidence = finite_number(confidence, "confidence threshold", maximum=1)
         self.window = finite_number(window_seconds, "evidence window", minimum=0.001)
         self.burst_window = finite_number(burst_window_seconds, "burst window", minimum=0.001)
+        # ponytail: 3.0s flood window requires >=10 conn/s per (src, dst, port) so busy 5 conn/s clients pass.
+        default_flood_window = min(self.burst_window, 3.0)
+        self.flood_burst_window = finite_number(
+            default_flood_window if flood_burst_window_seconds is None else flood_burst_window_seconds,
+            "flood burst window", minimum=0.001,
+        )
         for name, value in (("min_flows", min_flows), ("max_sources", max_sources),
                             ("auth_burst_flows", auth_burst_flows), ("flood_burst_flows", flood_burst_flows)):
             if isinstance(value, bool) or not isinstance(value, int) or not 1 <= value <= 10000:
@@ -56,9 +62,10 @@ class ResponsePolicy:
                 self._unblocked_at.popitem(last=False)
 
     def _prune_stores(self, now):
-        cutoff, burst_cutoff = now - self.window, now - self.burst_window
+        cutoff = now - self.window
+        burst_cutoff, flood_cutoff = now - self.burst_window, now - self.flood_burst_window
         for store, limit in ((self._evidence, cutoff), (self._seen, cutoff),
-                             (self._auth_bursts, burst_cutoff), (self._flood_bursts, burst_cutoff)):
+                             (self._auth_bursts, burst_cutoff), (self._flood_bursts, flood_cutoff)):
             while store:
                 first = next(iter(store))
                 last_time = store[first][-1] if store is self._seen else store[first][-1][1]
@@ -66,9 +73,9 @@ class ResponsePolicy:
                     break
                 store.popitem(last=False)
 
-    def _record_burst(self, store, key, event_id, now, maxlen):
+    def _record_burst(self, store, key, event_id, now, maxlen, window):
         history = store.setdefault(key, deque(maxlen=maxlen))
-        cutoff = now - self.burst_window
+        cutoff = now - window
         while history and history[0][1] < cutoff:
             history.popleft()
         history.append((event_id, now))
@@ -84,14 +91,14 @@ class ResponsePolicy:
         if dport in AUTH_PORTS and event.features["Packet Length Max"] <= 512:
             count = self._record_burst(
                 self._auth_bursts, (event.model_sha256, event.src_ip),
-                event.event_id, now, self.auth_burst_flows,
+                event.event_id, now, self.auth_burst_flows, self.burst_window,
             )
             if count >= self.auth_burst_flows:
                 return Decision("candidate", "rule:auth_burst", count, threat="BRUTE_FORCE")
         elif dport not in AUTH_PORTS and dport != 53:
             count = self._record_burst(
                 self._flood_bursts, (event.model_sha256, event.src_ip, event.dst_ip, dport),
-                event.event_id, now, self.flood_burst_flows,
+                event.event_id, now, self.flood_burst_flows, self.flood_burst_window,
             )
             if count >= self.flood_burst_flows:
                 return Decision("candidate", "rule:service_flood", count, threat="DOS")

@@ -54,20 +54,18 @@ class DetectionResult:
 
 class AlertService:
     @staticmethod
-    def record_detection(db, payload, sensor_id):
+    def _prepare_detection(payload, sensor_id):
         envelope = payload if isinstance(payload, AlertIngest) else AlertIngest.model_validate(payload)
         body = envelope.model_dump(mode="json")
         # Preserve schema-v1 fingerprints for deliveries made before optional capture timing.
         for name in ("capture_time", "capture_start", "capture_available_at"):
             if body["event"][name] is None:
                 del body["event"][name]
-        digest = fingerprint(body, sensor_id)
+        return envelope, body, fingerprint(body, sensor_id)
+
+    @staticmethod
+    def _build_detection_rows(envelope, body, digest, sensor_id, known_blocks):
         event = envelope.event
-        existing = db.query(Alert).filter_by(event_id=str(event.event_id)).first()
-        if existing:
-            if existing.payload_sha256 != digest or existing.sensor_id != sensor_id:
-                raise ConflictError("Event ID already exists with a different payload or owner")
-            return DetectionResult(existing, False)
         alert = Alert(event_id=str(event.event_id), observed_at=event.observed_at,
             source=event.source, src_ip=str(event.src_ip), dst_ip=str(event.dst_ip),
             src_port=event.src_port, dst_port=event.dst_port, protocol=event.protocol,
@@ -78,7 +76,7 @@ class AlertService:
         proposal = envelope.firewall
         if proposal and proposal.status in ("already_simulated", "already_blocked"):
             block = proposal.block
-            recorded = db.query(BlockedIP).filter_by(block_id=str(block.block_id)).first()
+            recorded = known_blocks(str(block.block_id))
             if recorded and (
                 recorded.sensor_id, recorded.ip, recorded.mode, recorded.threat,
                 recorded.blocked_at, recorded.unblock_at,
@@ -86,12 +84,30 @@ class AlertService:
                 sensor_id, str(block.ip), block.mode, block.threat, block.blocked_at, block.unblock_at,
             ):
                 raise ConflictError("Existing block metadata conflicts with the recorded block")
-        db.add(alert)
+        new_block = None
         if proposal and proposal.status in ("would_block", "blocked"):
             block = proposal.block
-            db.add(BlockedIP(block_id=str(block.block_id), sensor_id=sensor_id,
+            new_block = BlockedIP(block_id=str(block.block_id), sensor_id=sensor_id,
                 ip=str(proposal.ip), threat=proposal.threat, mode=proposal.mode, command=proposal.command,
-                status="ACTIVE", blocked_at=block.blocked_at, unblock_at=block.unblock_at))
+                status="ACTIVE", blocked_at=block.blocked_at, unblock_at=block.unblock_at)
+        return alert, new_block
+
+    @staticmethod
+    def record_detection(db, payload, sensor_id):
+        envelope, body, digest = AlertService._prepare_detection(payload, sensor_id)
+        event = envelope.event
+        existing = db.query(Alert).filter_by(event_id=str(event.event_id)).first()
+        if existing:
+            if existing.payload_sha256 != digest or existing.sensor_id != sensor_id:
+                raise ConflictError("Event ID already exists with a different payload or owner")
+            return DetectionResult(existing, False)
+        alert, new_block = AlertService._build_detection_rows(
+            envelope, body, digest, sensor_id,
+            lambda block_id: db.query(BlockedIP).filter_by(block_id=block_id).first(),
+        )
+        db.add(alert)
+        if new_block is not None:
+            db.add(new_block)
         try:
             db.commit()
         except IntegrityError as exc:
@@ -101,6 +117,55 @@ class AlertService:
                 return DetectionResult(existing, False)
             raise ConflictError("Event or block identity conflicts with an existing record") from exc
         return DetectionResult(alert, True)
+
+    @staticmethod
+    def record_detection_batch(db, payloads, sensor_id):
+        if not payloads:
+            return []
+        prepared = [AlertService._prepare_detection(item, sensor_id) for item in payloads]
+        event_ids = list({str(env.event.event_id) for env, _, _ in prepared})
+        existing_alerts = {
+            row.event_id: row for row in db.query(Alert).filter(Alert.event_id.in_(event_ids)).all()
+        }
+        check_block_ids = list({
+            str(env.firewall.block.block_id) for env, _, _ in prepared
+            if env.firewall and env.firewall.block
+            and env.firewall.status in ("already_simulated", "already_blocked")
+        })
+        existing_blocks = ({
+            row.block_id: row for row in db.query(BlockedIP).filter(BlockedIP.block_id.in_(check_block_ids)).all()
+        } if check_block_ids else {})
+        pending_alerts, results = {}, []
+        for envelope, body, digest in prepared:
+            eid = str(envelope.event.event_id)
+            if eid in existing_alerts:
+                existing = existing_alerts[eid]
+                if existing.payload_sha256 != digest or existing.sensor_id != sensor_id:
+                    raise ConflictError("Event ID already exists with a different payload or owner")
+                results.append(DetectionResult(existing, False))
+                continue
+            if eid in pending_alerts:
+                prev_alert, prev_digest = pending_alerts[eid]
+                if prev_digest != digest:
+                    raise ConflictError("Event ID already exists with a different payload or owner")
+                results.append(DetectionResult(prev_alert, False))
+                continue
+            alert, new_block = AlertService._build_detection_rows(
+                envelope, body, digest, sensor_id,
+                lambda bid: existing_blocks.get(bid),
+            )
+            db.add(alert)
+            pending_alerts[eid] = (alert, digest)
+            if new_block is not None:
+                db.add(new_block)
+                existing_blocks[new_block.block_id] = new_block
+            results.append(DetectionResult(alert, True))
+        try:
+            db.commit()
+        except IntegrityError:
+            db.rollback()
+            return [AlertService.record_detection(db, item, sensor_id) for item in payloads]
+        return results
 
     @staticmethod
     def expire_due(db):

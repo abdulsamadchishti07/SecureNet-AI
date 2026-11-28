@@ -19,12 +19,27 @@ from sniffer.extractor import FlowTable, parse
 from ml_engine.datasets import DATASETS, DEFAULT_INFERENCE_DATASET
 
 
-def run(packets, on_flow, termination_grace=5.0, diagnostics=None):
-    """Feed packets (None = idle tick) through a FlowTable, calling on_flow per completed flow."""
+def run(packets, on_flow, termination_grace=5.0, diagnostics=None,
+        *, on_batch=None, batch_size=32, batch_max_wait_usec=20_000):
+    """Feed packets (None = idle tick) through a FlowTable, calling on_flow (or on_batch) per completed flow."""
     table, last_sweep, watermark = FlowTable(termination_grace), 0, 0
     sweep_interval = min(1_000_000, max(100_000, table.grace))
+    pending, batch_started = [], 0
     counters = {"packets_read": 0, "packets_parsed": 0, "non_ipv4_or_fragmented_packets_excluded": 0,
                 "out_of_order_packets": 0}
+
+    def flush_pending():
+        nonlocal batch_started
+        if not pending:
+            return
+        if on_batch is not None:
+            on_batch(pending)
+        else:
+            for item in pending:
+                on_flow(item)
+        pending.clear()
+        batch_started = 0
+
     with suppress(KeyboardInterrupt):
         for pkt in packets:
             if pkt is None:  # live capture idle: use the wall clock
@@ -34,7 +49,8 @@ def run(packets, on_flow, termination_grace=5.0, diagnostics=None):
                 p = parse(pkt)
                 if p is None:
                     counters["non_ipv4_or_fragmented_packets_excluded"] += 1
-                    now, done = round(pkt.time * 1_000_000), []
+                    ts = pkt[2] if isinstance(pkt, tuple) and len(pkt) == 3 else pkt.time
+                    now, done = round(ts * 1_000_000), []
                 else:
                     counters["packets_parsed"] += 1
                     now, done = p.ts, table.add(p)
@@ -45,11 +61,28 @@ def run(packets, on_flow, termination_grace=5.0, diagnostics=None):
                 last_sweep = now
             for features in done:
                 features["flow_emitted_usec"] = max(features["flow_emitted_usec"], watermark)
-                on_flow(features)
-    for features in table.flush(watermark):
-        on_flow(features)
+                if on_batch is None:
+                    on_flow(features)
+                else:
+                    if not pending:
+                        batch_started = watermark
+                    pending.append(features)
+            if on_batch is not None and pending and (
+                len(pending) >= batch_size or pkt is None or watermark - batch_started >= batch_max_wait_usec
+            ):
+                flush_pending()
+    flushed = table.flush(watermark)
+    if on_batch is None:
+        for features in flushed:
+            on_flow(features)
+    else:
+        pending.extend(flushed)
+        flush_pending()
     if diagnostics is not None:
         diagnostics.update(counters, **table.stats)
+
+
+_DEFAULT_RUN = run
 
 
 def linger(dispatcher, seconds):
@@ -76,7 +109,7 @@ def main(argv=None):
     response.add_argument("--respond", action="store_true",
                           help="queue detections and log dry-run firewall decisions; requires --predict")
     response.add_argument("--alert-log", type=Path, default=Path("runtime/alerts.jsonl"))
-    response.add_argument("--queue-size", type=int, default=1024)
+    response.add_argument("--queue-size", type=int, default=4096)
     response.add_argument("--response-confidence", type=float, default=0.90)
     response.add_argument("--response-min-flows", type=int, default=3)
     response.add_argument("--response-window", type=float, default=60)
@@ -159,12 +192,24 @@ def main(argv=None):
             parser.error(str(exc))
 
     if args.predict:
-        from ml_engine.predictor import FeatureValidationError, _load_model, predict
+        from ml_engine.predictor import FeatureValidationError, _load_model, predict, predict_batch
         bundle = _load_model(args.dataset)
         if dispatcher is not None:
             model_sha256 = bundle["_artifact_sha256"]
 
     inference_errors = 0
+
+    def emit_flow(features, prediction):
+        if dispatcher is not None:
+            try:
+                event = DetectionEvent.from_flow(features, prediction, model_scope=args.dataset,
+                    model_sha256=model_sha256, source="pcap" if args.pcap else "live")
+            except EventValidationError as exc:
+                print(f"Dropped invalid response event: {exc}", file=sys.stderr)
+            else:
+                if not dispatcher.publish(event):
+                    print("Response queue full: dropped incoming event", file=sys.stderr)
+        return json.dumps({**features, **prediction})
 
     def on_flow(features):
         nonlocal inference_errors
@@ -179,17 +224,26 @@ def main(argv=None):
                 inference_errors += 1
                 print(f"Dropped flow due to inference error ({type(exc).__name__}): {exc}", file=sys.stderr)
                 return
-            if dispatcher is not None:
-                try:
-                    event = DetectionEvent.from_flow(features, prediction, model_scope=args.dataset,
-                        model_sha256=model_sha256, source="pcap" if args.pcap else "live")
-                except EventValidationError as exc:
-                    print(f"Dropped invalid response event: {exc}", file=sys.stderr)
-                else:
-                    if not dispatcher.publish(event):
-                        print("Response queue full: dropped incoming event", file=sys.stderr)
-            features = {**features, **prediction}
+            print(emit_flow(features, prediction), flush=True)
+            return
         print(json.dumps(features), flush=True)
+
+    def on_batch(flows):
+        if not flows:
+            return
+        if args.predict:
+            try:
+                predictions = predict_batch(flows, dataset=args.dataset)
+            except Exception:
+                for flow in flows:
+                    on_flow(flow)
+                return
+            lines = [emit_flow(flow, pred) for flow, pred in zip(flows, predictions)]
+        else:
+            lines = [json.dumps(flow) for flow in flows]
+        if lines:
+            sys.stdout.write("\n".join(lines) + "\n")
+            sys.stdout.flush()
 
     is_main_thread = threading.current_thread() is threading.main_thread()
     interrupted = False
@@ -213,7 +267,11 @@ def main(argv=None):
         response_context = dispatcher if dispatcher is not None else nullcontext()
         with response_context:
             with suppress(KeyboardInterrupt):
-                run(start_capture(args.iface, args.pcap, args.filter), on_flow, args.termination_grace)
+                if run is _DEFAULT_RUN:
+                    run(start_capture(args.iface, args.pcap, args.filter), on_flow,
+                        args.termination_grace, on_batch=on_batch)
+                else:
+                    run(start_capture(args.iface, args.pcap, args.filter), on_flow, args.termination_grace)
                 if args.linger_seconds and not interrupted:
                     print(f"Replay complete; sensor stays available for {args.linger_seconds:g} seconds. Ctrl+C to stop.",
                           file=sys.stderr, flush=True)

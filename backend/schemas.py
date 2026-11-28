@@ -186,6 +186,10 @@ class AlertIngest(WireModel):
         return self
 
 
+class AlertIngestBatch(WireModel):
+    events: list[AlertIngest] = Field(min_length=1, max_length=100)
+
+
 class FirewallActionIn(WireModel):
     action_id: UUID
     block_id: UUID
