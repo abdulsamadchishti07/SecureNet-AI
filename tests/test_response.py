@@ -256,3 +256,22 @@ def test_burst_rules_detect_auth_and_service_floods_without_false_triggers(respo
     ml_only = ResponsePolicy(clock=manual_clock, burst_rules=False, auth_burst_flows=2)
     assert ml_only.evaluate(flow_event(21)).action == "ignore"
     assert ml_only.evaluate(flow_event(21)).action == "ignore"
+
+
+def test_busy_5rps_legitimate_client_passes_while_15rps_flood_blocks(response_event_factory, manual_clock):
+    policy = ResponsePolicy(clock=manual_clock)
+
+    def http_flow(src_ip):
+        base = response_event_factory(label="BENIGN", src_ip=src_ip)
+        features = {**base.features, "Protocol": 6.0, "Dst Port": 80.0, "Packet Length Max": 512.0}
+        return replace(base, features=features, source="live")
+
+    for _ in range(100):
+        assert policy.evaluate(http_flow("192.168.10.100")).action == "ignore"
+        manual_clock.advance(0.2)
+
+    actions = []
+    for _ in range(35):
+        actions.append(policy.evaluate(http_flow("192.168.10.22")))
+        manual_clock.advance(1.0 / 15.0)
+    assert any(d.action == "candidate" and d.reason == "rule:service_flood" and d.threat == "DOS" for d in actions)

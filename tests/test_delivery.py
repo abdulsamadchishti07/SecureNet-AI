@@ -232,3 +232,24 @@ def test_websocket_ticket_expiry_and_capacity(manual_clock):
     with pytest.raises(ValueError, match="expired"):
         tickets.consume(issued)
     assert tickets.consume(tickets.issue(2, 1000)) == (2, 1000)
+
+
+def test_batch_ingest_delivers_multiple_events_and_preserves_idempotency(
+        backend_runtime, sensor_headers, admin_headers, response_event_factory, tmp_path):
+    client = backend_runtime.client
+    transport = ClientTransport(client, sensor_headers)
+    with ResponseDispatcher(tmp_path / "batch.jsonl", policy=ResponsePolicy(min_flows=1),
+                            api_url="http://127.0.0.1:8000", transport=transport) as worker:
+        for _ in range(15):
+            assert worker.publish(response_event_factory(label="BENIGN"))
+    stats = worker.stats()
+    assert stats["processed"] == 15
+    assert stats["api_pending"] == 0 and stats["api_dead_letters"] == 0
+    assert client.get("/api/stats", headers=admin_headers).json()["total_events"] == 15
+
+    # Explicit batch idempotency check: duplicate event_id in batch is deduplicated without 409.
+    sample = response_event_factory(label="BENIGN")
+    body = {"event": sample.to_dict(), "decision": {"action": "ignore", "reason": "benign"}, "firewall": None}
+    resp = client.post("/api/alerts/ingest-batch", headers=sensor_headers, json={"events": [body, body]})
+    assert resp.status_code == 200
+    assert [row["status"] for row in resp.json()["results"]] == ["ingested", "already_ingested"]

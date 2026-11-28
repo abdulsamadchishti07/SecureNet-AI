@@ -16,6 +16,23 @@ A, B = "10.0.0.1", "10.0.0.2"
 T0 = 1_700_000_000
 
 
+def test_interleaved_clients_with_same_ports_remain_separate_flows(packet_factory):
+    clients = ["192.168.10.10", "192.168.10.11", "192.168.10.20", "192.168.10.21", "192.168.10.22"]
+    target = "10.220.0.10"
+    packets = [packet_factory(0, ip, target, TCP(sport=40000, dport=80, flags="S"))
+               for ip in clients]
+    packets += [packet_factory(1000, target, ip, TCP(sport=80, dport=40000, flags="SA"))
+                for ip in clients]
+    emitted = []
+    run(packets, emitted.append)
+    assert len(emitted) == len(clients)
+    assert {flow["Src IP"] for flow in emitted} == set(clients)
+    for flow in emitted:
+        assert flow["Dst IP"] == target
+        assert flow["Src Port"] == 40000 and flow["Dst Port"] == 80
+        assert flow["Total Fwd Packet"] == flow["Total Bwd packets"] == 1
+
+
 @pytest.fixture
 def packet_factory():
     def packet(us, src, dst, l4, payload=b"", pad=0):
@@ -321,3 +338,23 @@ def test_live_capture_drops_new_packets_at_capacity_and_recovers(monkeypatch, ca
         assert "lag_seconds=" in caplog.text
     finally:
         packets.close()
+
+
+def test_raw_frame_parser_matches_scapy_parse_across_l2_and_l4_variants():
+    from scapy.layers.inet import ICMP, IP, TCP, UDP
+    from scapy.layers.inet6 import IPv6
+    from scapy.layers.l2 import CookedLinux, Dot1Q, Ether
+    from sniffer.extractor import parse
+
+    frames = [
+        ("Ether", Ether() / IP(src="192.168.10.10", dst="10.220.0.10") / TCP(sport=50001, dport=80, flags="PA") / b"GET / HTTP/1.0\r\n\r\n"),
+        ("Ether", Ether() / Dot1Q(vlan=10) / IP(src="192.168.10.11", dst="10.220.0.10") / UDP(sport=5353, dport=53) / b"dns"),
+        ("CookedLinux", CookedLinux() / IP(src="10.0.0.1", dst="10.0.0.2") / ICMP(type=8, code=0) / b"ping"),
+        ("Raw", IP(src="10.0.0.3", dst="10.0.0.4") / TCP(sport=1234, dport=443, flags="S")),
+        ("Ether", Ether() / IP(src="10.0.0.5", dst="10.0.0.6", frag=1) / UDP(sport=1, dport=2)),
+        ("Ether", Ether() / IPv6(src="::1", dst="::2") / TCP(sport=100, dport=80)),
+    ]
+    for idx, (link_type, pkt) in enumerate(frames):
+        ts = 1700000000.123456 + idx
+        pkt.time = ts
+        assert parse((link_type, bytes(pkt), ts)) == parse(pkt)
